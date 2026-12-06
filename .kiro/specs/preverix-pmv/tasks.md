@@ -2,22 +2,26 @@
 
 ## Alcance y criterio de ejecución
 
-Este plan organiza la implementación futura de PREVERIX sin ejecutar código ni marcar tareas como completadas. Todas las casillas permanecen en `[ ]`.
+Este plan registra el estado de implementación de PREVERIX. Una casilla se marca únicamente cuando el criterio de finalización cuenta con evidencia suficiente; las casillas sin marcar permanecen pendientes o no verificadas.
 
-El proyecto es individual y pertenece a Almeyda Chico Jesús. Las tareas respetan el stack PHP, MySQL sobre XAMPP, HTML, CSS, JavaScript sin frameworks, API de Gemini, servidor MCP Python de solo lectura, n8n, GitHub y Mermaid.
+El proyecto es individual y pertenece a Almeyda Chico Jesús Jean Piere. Las tareas respetan el stack PHP, MySQL sobre XAMPP, HTML, CSS, JavaScript sin frameworks, API de Gemini, servidor MCP Python de solo lectura, n8n, GitHub y Mermaid.
 
 Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, Base de evidencias, Directorio y mapa, Extractor con IA, Auditor y Agente estratega.
+
+## Delimitación de tareas del Día 3
+
+El trabajo exclusivo del Día 3 abarca T-001, T-002, T-005 a T-016 y las tareas específicas T-038 a T-046. Incluye la base MySQL, los datos semilla, la configuración segura local y cuatro pantallas: ficha, directorio, detalle de evidencia y registro/corrección de afirmaciones. No se conectan Gemini, MCP ni n8n. T-003, T-004 en lo referido a credenciales Gemini, y las fases 4 a 7 corresponden a fases posteriores. En esta revisión solo se marcan T-038 y T-045, respaldadas por la verificación de exclusiones/configuración y por la bitácora completa, respectivamente. Las demás tareas no se consideran completadas sin evidencia de todos sus criterios.
 
 ## FASE 1. Configuración del entorno
 
 - [ ] T-001
 
 - **Nombre:** Configurar PHP, MySQL y XAMPP.
-- **Descripción:** Preparar el entorno local con Apache, PHP y MySQL, confirmar que HTML, CSS y JavaScript sin frameworks puedan servirse desde XAMPP y habilitar PHP para realizar conexiones controladas a MySQL.
+- **Descripción:** Preparar el entorno local con Apache, PHP y MySQL, confirmar que HTML, CSS y JavaScript sin frameworks puedan servirse desde XAMPP y habilitar PHP/PDO para realizar conexiones controladas a MySQL. Verificar que la versión de MySQL aplique las restricciones CHECK requeridas.
 - **Requisitos relacionados:** R-09, R-10.
 - **Invariantes relacionados:** Ninguno directo.
 - **Dependencias:** Ninguna.
-- **Criterio de finalización verificable:** Apache y MySQL están iniciados en XAMPP; PHP puede abrir una respuesta local; no se usa ninguna tecnología distinta al stack declarado.
+- **Criterio de finalización verificable:** Apache y MySQL están iniciados en XAMPP; PHP puede abrir una respuesta local; se registra la versión MySQL y se confirma que aplica los `CHECK` requeridos; no se usa ninguna tecnología distinta al stack declarado.
 
 - [ ] T-002
 
@@ -31,7 +35,7 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-003
 
 - **Nombre:** Configurar variables de entorno.
-- **Descripción:** Crear la configuración local requerida para la conexión MySQL y la API de Gemini, usando un archivo `.env` excluido por `.gitignore`.
+- **Descripción:** Preparar, para una fase posterior, la configuración local requerida por Gemini usando un archivo `.env` excluido por `.gitignore`. La conexión local del Día 3 se documenta en T-038 mediante `app/config.example.php`; Gemini no se integra hoy.
 - **Requisitos relacionados:** R-01, R-15.
 - **Invariantes relacionados:** INV-1, INV-7.
 - **Dependencias:** T-001, T-002.
@@ -40,7 +44,7 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-004
 
 - **Nombre:** Proteger credenciales y permisos.
-- **Descripción:** Establecer permisos mínimos para archivos locales, credenciales, base de datos y configuración de Gemini, sin incorporar servicios adicionales.
+- **Descripción:** En fases posteriores, establecer permisos mínimos para archivos locales, credenciales y configuración de Gemini. Para las afirmaciones, la restricción de permisos MySQL de la aplicación se define y verifica en T-039 y T-043.
 - **Requisitos relacionados:** R-07, R-15.
 - **Invariantes relacionados:** INV-7, INV-8.
 - **Dependencias:** T-003.
@@ -60,7 +64,7 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-006
 
 - **Nombre:** Configurar claves primarias y foráneas.
-- **Descripción:** Aplicar claves primarias y foráneas en las nueve entidades principales y tablas técnicas auxiliares, incluida clave compuesta para `afirmacion_fuente`, la referencia de `historial_decisiones_expediente` a `expedientes` y la referencia opcional de `afirmaciones.expediente_id` a `expedientes`.
+- **Descripción:** Aplicar claves primarias y foráneas en las nueve entidades principales y tablas técnicas auxiliares, incluida clave compuesta para `afirmacion_fuente`, la referencia de `historial_decisiones_expediente` a `expedientes`, la referencia opcional de `afirmaciones.expediente_id` a `expedientes` y la referencia de cargo real a su fuente oficial.
 - **Requisitos relacionados:** R-01, R-02, R-05, R-06, R-08, R-14, R-16, R-18.
 - **Invariantes relacionados:** INV-1, INV-3, INV-4.
 - **Dependencias:** T-005.
@@ -69,7 +73,7 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-007
 
 - **Nombre:** Implantar restricciones de integridad.
-- **Descripción:** Configurar campos obligatorios, índices únicos necesarios, tipos de datos y valores enumerados cerrados para estados y acciones.
+- **Descripción:** Configurar campos obligatorios, índices únicos necesarios, tipos de datos y valores enumerados cerrados para estados y acciones. Incorporar restricciones MySQL para códigos DEMO- y validar que el servidor XAMPP aplique los CHECK.
 - **Requisitos relacionados:** R-04, R-05, R-06, R-11, R-16.
 - **Invariantes relacionados:** INV-4, INV-5.
 - **Dependencias:** T-005, T-006.
@@ -87,16 +91,16 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-009
 
 - **Nombre:** Implementar versionado histórico de afirmaciones.
-- **Descripción:** Crear nuevas versiones mediante `afirmacion_anterior_id` dentro de una transacción MySQL que bloquee y valide la versión activa; registrar `fecha_creacion` inmutable en cada versión y `motivo_correccion` no vacío en cada corrección (nulo solo en la versión inicial).
+- **Descripción:** Crear nuevas versiones consecutivas mediante `afirmacion_anterior_id` exclusivamente con el procedimiento MySQL `registrar_version_afirmacion` (`SQL SECURITY DEFINER`). El procedimiento ejecuta la transacción, bloquea y valida la versión activa, crea la asociación a la fuente y actualiza la anterior a Histórico. La cuenta de ejecución no tiene DML directo sobre `afirmaciones` ni `afirmacion_fuente`; se registran fecha inmutable y motivo no vacío en cada corrección.
 - **Requisitos relacionados:** R-12.
 - **Invariantes relacionados:** INV-6.
 - **Dependencias:** T-005, T-006, T-007.
-- **Criterio de finalización verificable:** Cada versión conserva `fecha_creacion` y el historial muestra el `motivo_correccion` de cada corrección; la versión anterior conserva contenido, fuente, estado de evidencia y fechas, y solo cambia su vigencia a Histórico y `es_historico` a verdadero. Una transacción fallida revierte todas las escrituras, y las correcciones concurrentes no producen dos versiones activas ni ciclos.
+- **Criterio de finalización verificable:** Cada versión conserva `fecha_creacion` y el historial muestra el `motivo_correccion` de cada corrección; la versión anterior conserva contenido, fuente, estado de evidencia y fechas, y solo cambia su vigencia a Histórico y `es_historico` a verdadero. El usuario de aplicación no puede ejecutar DML directo en `afirmaciones` ni `afirmacion_fuente`; el procedimiento crea versiones y asociaciones, hace rollback ante error y rechaza ciclos, bifurcaciones y correcciones concurrentes obsoletas.
 
 - [ ] T-010
 
 - **Nombre:** Aplicar restricciones de protección de personas simuladas.
-- **Descripción:** Configurar la validación de personas sin respaldo oficial, identificador DEMO-, nombre evidentemente ficticio y ausencia de correo o teléfono personal.
+- **Descripción:** Configurar la validación de personas simuladas con identificador DEMO-, nombre evidentemente ficticio y ausencia de correo o teléfono personal. La regla de códigos simulados también aplica a cargos y fuentes conforme al diseño.
 - **Requisitos relacionados:** R-07.
 - **Invariantes relacionados:** INV-8.
 - **Dependencias:** T-005, T-007.
@@ -107,16 +111,16 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-011
 
 - **Nombre:** Implementar la ficha del expediente.
-- **Descripción:** Crear consulta y registro de cliente objetivo, oferta, ruta, objetivo, profundidad, modo y formato del reporte según el D0.
+- **Descripción:** Crear consulta y registro de cliente, país, oferta, ruta, objetivo, profundidad, modo y formato del reporte según el D0.
 - **Requisitos relacionados:** R-09, R-10.
 - **Invariantes relacionados:** Ninguno directo.
 - **Dependencias:** T-005, T-006.
-- **Criterio de finalización verificable:** La pantalla conserva las decisiones del D0 y distingue datos de ficha de afirmaciones respaldadas; no permite inventar datos no documentados. Cada modificación de profundidad, modo o formato del reporte registra y permite consultar los valores anterior y nuevo en el historial técnico del expediente, sin utilizar el historial de afirmaciones.
+- **Criterio de finalización verificable:** Cliente, país, oferta y objetivo son obligatorios; la pantalla conserva las decisiones del D0 y distingue datos de ficha de afirmaciones respaldadas; no permite inventar datos no documentados. Cada modificación de profundidad, modo o formato del reporte registra y permite consultar los valores anterior y nuevo en el historial técnico del expediente, sin utilizar el historial de afirmaciones.
 
 - [ ] T-012
 
 - **Nombre:** Implementar el registro de fuentes.
-- **Descripción:** Crear formularios y servicios PHP para enlace o documento, autor, sección, fecha de consulta y fecha de dato opcional.
+- **Descripción:** Crear formularios y servicios PHP para enlace o documento, autor, sección, origen, fecha de consulta, fecha de dato opcional y clasificación de fuente real/simulada.
 - **Requisitos relacionados:** R-01, R-04, R-06.
 - **Invariantes relacionados:** INV-1, INV-4, INV-5.
 - **Dependencias:** T-005, T-007.
@@ -134,7 +138,7 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-014
 
 - **Nombre:** Implementar carga de cargos y personas separados.
-- **Descripción:** Permitir registros independientes de cargo y persona y relaciones mediante vínculos con organización y cargo opcional.
+- **Descripción:** Permitir registros independientes de cargo y persona y relaciones mediante vínculos con organización y cargo opcional. Conservar título original, idioma y traducción opcional; una traducción ausente se almacena como NULL.
 - **Requisitos relacionados:** R-02, R-07.
 - **Invariantes relacionados:** INV-2, INV-3, INV-8.
 - **Dependencias:** T-005, T-006, T-010.
@@ -143,7 +147,7 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-015
 
 - **Nombre:** Implementar el directorio y mapa.
-- **Descripción:** Mostrar cargos, funciones, personas simuladas autorizadas, vínculos, evidencias y vigencias, manteniendo separados pertinencia comercial, estado de evidencia y estado de vigencia.
+- **Descripción:** Mostrar cargos, funciones, personas y vínculos, con filtros por familia, nivel, estado de evidencia y vigencia; distinguir pertinencia comercial y mostrar `Simulado` para los registros DEMO-.
 - **Requisitos relacionados:** R-02, R-07, R-11, R-17.
 - **Invariantes relacionados:** INV-2, INV-3, INV-5, INV-8.
 - **Dependencias:** T-013, T-014.
@@ -151,12 +155,12 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 
 - [ ] T-016
 
-- **Nombre:** Implementar pantallas principales en HTML, CSS y JavaScript.
-- **Descripción:** Crear las interfaces de ficha, evidencias y directorio siguiendo las cinco pantallas del diseño sin incorporar frameworks.
+- **Nombre:** Preparar la estructura visual común de la aplicación.
+- **Descripción:** Preparar navegación, presentación compartida y estructura HTML/CSS/JavaScript sin frameworks para las pantallas del diseño. La implementación detallada de las cuatro pantallas del Día 3 está en T-042.
 - **Requisitos relacionados:** R-09, R-10, R-11, R-12, R-17.
 - **Invariantes relacionados:** INV-1, INV-2, INV-3, INV-5, INV-6, INV-8.
 - **Dependencias:** T-011, T-013, T-015.
-- **Criterio de finalización verificable:** Las pantallas permiten las acciones descritas y bloquean entradas inválidas; no existen controles que presenten inferencias como hechos.
+- **Criterio de finalización verificable:** La estructura común puede alojar las cuatro pantallas del Día 3 sin incorporar interfaces de Gemini, MCP o n8n.
 
 ## FASE 4. Inteligencia artificial
 
@@ -355,38 +359,121 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - **Dependencias:** T-031.
 - **Criterio de finalización verificable:** La revisión confirma que no hay funcionalidades excluidas implementadas ni tecnologías fuera del stack obligatorio.
 
+## TAREAS ESPECÍFICAS DEL DÍA 3
+
+- [x] T-038
+
+- **Nombre:** Preparar configuración de ejemplo y exclusiones locales.
+- **Descripción:** Incorporar `app/config.example.php` sin credenciales, excluir `app/config.php` y configuraciones locales sensibles, y conservar versionado el archivo de ejemplo y `docs/D0.pdf`. Mantener excluido `docs/Reto-PREVERIX-Dia3.docx`.
+- **Requisitos relacionados:** R-09.
+- **Invariantes relacionados:** Ninguno directo.
+- **Dependencias:** T-001, T-002.
+- **Criterio de finalización verificable:** La configuración de ejemplo no contiene secretos y las reglas de Git excluyen configuración real sin excluir el ejemplo, el D0 ni los documentos Markdown obligatorios.
+
+- [ ] T-039
+
+- **Nombre:** Generar el esquema MySQL del Día 3.
+- **Descripción:** Crear `database/schema.sql` conforme al diseño, con nueve entidades principales y sus tablas auxiliares ya especificadas, claves, restricciones y procedimiento `registrar_version_afirmacion`. Hacer cumplir en MySQL INV-1, INV-2, INV-3, INV-4, INV-5, INV-6 e INV-8; no agregar tablas ni campos que no estén en `design.md`.
+- **Requisitos relacionados:** R-01, R-02, R-04, R-05, R-06, R-07, R-09, R-11 y R-12.
+- **Invariantes relacionados:** INV-1, INV-2, INV-3, INV-4, INV-5, INV-6 e INV-8.
+- **Dependencias:** T-005, T-006, T-007, T-008, T-009, T-010, T-038.
+- **Criterio de finalización verificable:** El esquema se puede importar en la versión MySQL de XAMPP y aplica las restricciones exigidas. La cuenta de aplicación carece de DML directo sobre `afirmaciones` y `afirmacion_fuente`; solo ejecuta el procedimiento autorizado para escribir ambas. La compatibilidad y aplicación efectiva de `CHECK` queda verificada.
+
+- [ ] T-040
+
+- **Nombre:** Generar los datos semilla autorizados.
+- **Descripción:** Crear `database/seed.sql` con los mínimos y condiciones de la sección 3.3 de `design.md`. Usar únicamente información oficial de la organización con enlace y fecha verificados; todo cargo, persona o fuente no respaldado por origen oficial real será simulado con código DEMO-. No inventar fuentes ni hechos y no crear personas reales.
+- **Requisitos relacionados:** R-01, R-02, R-04, R-05, R-06, R-07, R-09, R-11, R-12, R-16 y R-17.
+- **Invariantes relacionados:** INV-1, INV-2, INV-3, INV-4, INV-5, INV-6 e INV-8.
+- **Dependencias:** T-039, T-012, T-014.
+- **Criterio de finalización verificable:** El seed carga los mínimos establecidos sin alterar fuentes oficiales; afirmaciones de personas simuladas apuntan a fuentes simuladas, y toda afirmación factual tiene fuente.
+
+- [ ] T-041
+
+- **Nombre:** Verificar cantidades y condiciones de datos semilla.
+- **Descripción:** Comprobar en la base local los mínimos de organización, fuentes, cargos, personas, vínculos, afirmaciones, celdas, expediente y acciones descritos en el diseño, además de todas sus condiciones asociadas.
+- **Requisitos relacionados:** R-01, R-02, R-04, R-05, R-06, R-07, R-08, R-09, R-11, R-12 y R-16.
+- **Invariantes relacionados:** INV-1, INV-2, INV-3, INV-4, INV-5, INV-6 e INV-8.
+- **Dependencias:** T-039, T-040.
+- **Criterio de finalización verificable:** Se verifican todos los conteos y condiciones de `design.md`, incluidas tres fuentes oficiales reales con enlace y fecha, tres afirmaciones de la organización respaldadas por esas fuentes, estados cubiertos, versión corregida, personas ficticias DEMO- con fuentes simuladas, dos cargos sin titular, dos personas sin cargo, seis acciones pendientes y nueve celdas de la sección F del D0.
+
+- [ ] T-042
+
+- **Nombre:** Implementar las cuatro pantallas del Día 3.
+- **Descripción:** Implementar con PHP/PDO, HTML, CSS y JavaScript sin frameworks, usando sentencias preparadas y sin concatenar entrada de usuario: P1 ficha de expediente; P2 directorio con filtros; P3 detalle de evidencia y afirmaciones atributo por atributo; P4 registro o corrección de afirmaciones. No implementar IA, MCP ni n8n.
+- **Requisitos relacionados:** R-01, R-02, R-04, R-05, R-06, R-07, R-09, R-10, R-11, R-12 y R-17.
+- **Invariantes relacionados:** INV-1, INV-2, INV-3, INV-4, INV-5, INV-6 e INV-8.
+- **Dependencias:** T-011, T-013, T-014, T-015, T-016, T-038, T-039, T-040.
+- **Criterio de finalización verificable:** P1 valida cliente, país, oferta y objetivo; P2 filtra por familia, nivel, evidencia y vigencia y distingue Simulado/Sugerido; P3 muestra fuente, fechas, títulos separados e historial; P4 exige fuente y corrige mediante versión nueva, dejando la anterior histórica.
+
+- [ ] T-043
+
+- **Nombre:** Ejecutar las cinco pruebas en vivo del Día 3.
+- **Descripción:** Ejecutar y documentar V1 a V5 conforme al Documento del Día 3: rechazo de afirmación sin fuente desde P4 y por INSERT directo; visualización separada de título original/traducción; cargo sin titular y persona sin cargo; corrección con versión vigente e histórica; contraste visual Confirmado por el cliente/Sugerido por PREVERIX y etiqueta DEMO-.
+- **Requisitos relacionados:** R-01, R-02, R-04, R-07, R-11 y R-12.
+- **Invariantes relacionados:** INV-1, INV-2, INV-3, INV-5, INV-6 e INV-8.
+- **Dependencias:** T-039, T-040, T-041, T-042.
+- **Criterio de finalización verificable:** Cada prueba produce el resultado esperado y queda documentada. V1 demuestra rechazo desde P4 y error de NOT NULL en una cuenta local de validación con INSERT, y confirma que el directorio no cambia. V1 distingue esa cuenta de validación de la cuenta limitada de aplicación. La bitácora registra V1–V5 como ejecutadas según resultados reportados; la tarea sigue pendiente porque el paquete del repositorio no acredita todos los detalles del criterio, incluida la captura de V1, la separación de cuentas y que el directorio no cambió.
+
+- [ ] T-044
+
+- **Nombre:** Documentar instalación reproducible en README.
+- **Descripción:** Actualizar `README.md` con el procedimiento local de XAMPP: importar `schema.sql` y `seed.sql`, copiar `config.example.php` a configuración local excluida y abrir la dirección local de la aplicación.
+- **Requisitos relacionados:** R-09.
+- **Invariantes relacionados:** Ninguno directo.
+- **Dependencias:** T-038, T-039, T-040, T-042.
+- **Criterio de finalización verificable:** Una persona puede reproducir la instalación siguiendo el README, sin exponer credenciales ni depender de Gemini, MCP o n8n en el Día 3.
+
+- [x] T-045
+
+- **Nombre:** Completar la bitácora del Día 3.
+- **Descripción:** Crear `docs/bitacora-dia3.md` con los cinco bloques exigidos: prompts literales y herramienta; tres explicaciones propias de código/SQL e invariantes; estado de tareas; enmiendas del diseño; y fuentes oficiales con enlace, fecha de consulta y dato respaldado.
+- **Requisitos relacionados:** R-01, R-02, R-04, R-05, R-06, R-07 y R-12.
+- **Invariantes relacionados:** INV-1, INV-2, INV-3, INV-4, INV-5, INV-6, INV-7 e INV-8.
+- **Dependencias:** T-039, T-040, T-041, T-042, T-043.
+- **Criterio de finalización verificable:** Los cinco bloques reflejan únicamente prompts, fuentes y trabajo efectivamente realizado; no se inventan citas, resultados ni tareas completadas.
+
+- [ ] T-046
+
+- **Nombre:** Preparar el video demostrativo del Día 3.
+- **Descripción:** Preparar una grabación de pantalla de la aplicación funcionando, con voz, sin diapositivas y duración máxima de tres minutos, que muestre P1, P2 con V3/V5, P3 con V2, V1 y V4 según la pauta oficial.
+- **Requisitos relacionados:** R-01, R-02, R-04, R-07, R-09 y R-12.
+- **Invariantes relacionados:** INV-1, INV-2, INV-3, INV-5, INV-6 e INV-8.
+- **Dependencias:** T-043, T-044, T-045.
+- **Criterio de finalización verificable:** La grabación muestra la aplicación real y las cinco pruebas dentro de tres minutos; preparar el material no equivale a publicar o entregar el video.
+
 ## Matriz de cobertura de requisitos
 
 | Requisito | Tareas principales |
 |---|---|
-| R-01 | T-003, T-005, T-006, T-012, T-013, T-020 |
-| R-02 | T-005, T-006, T-014, T-015 |
+| R-01 | T-005, T-006, T-012, T-013, T-039, T-040, T-042, T-043 |
+| R-02 | T-005, T-006, T-014, T-015, T-039, T-040, T-042, T-043 |
 | R-03 | T-017, T-018, T-019, T-021 |
-| R-04 | T-008, T-012, T-013 |
-| R-05 | T-005, T-006, T-013, T-025, T-036 |
-| R-06 | T-007, T-008, T-012 |
-| R-07 | T-004, T-010, T-023, T-035 |
+| R-04 | T-008, T-012, T-013, T-040, T-042, T-043 |
+| R-05 | T-005, T-006, T-013, T-025, T-036, T-039, T-040 |
+| R-06 | T-007, T-008, T-012, T-039, T-040, T-042 |
+| R-07 | T-010, T-023, T-035, T-039, T-040, T-042, T-043 |
 | R-08 | T-025, T-036 |
-| R-09 | T-011, T-016 |
+| R-09 | T-011, T-016, T-038, T-042, T-044 |
 | R-10 | T-005, T-006, T-011, T-016, T-030 |
-| R-11 | T-008, T-013, T-015, T-036 |
-| R-12 | T-009, T-013, T-034 |
+| R-11 | T-008, T-013, T-015, T-036, T-039, T-042, T-043 |
+| R-12 | T-009, T-013, T-034, T-039, T-042, T-043 |
 | R-13 | T-024, T-025, T-026 |
 | R-14 | T-005, T-006, T-013, T-027, T-028, T-029 |
 | R-15 | T-017, T-018, T-019, T-020, T-036 |
-| R-16 | T-024, T-028 |
-| R-17 | T-015, T-022, T-023, T-028 |
+| R-16 | T-024, T-028, T-040 |
+| R-17 | T-015, T-022, T-023, T-028, T-042 |
 | R-18 | T-005, T-006, T-013, T-022, T-027, T-029 |
 
 ## Matriz de cobertura de invariantes
 
 | Invariante | Tareas principales |
 |---|---|
-| INV-1 | T-003, T-005, T-006, T-012, T-013, T-020, T-032 |
-| INV-2 | T-005, T-014, T-015, T-032 |
-| INV-3 | T-005, T-006, T-014, T-033, T-032 |
-| INV-4 | T-005, T-007, T-012, T-033, T-032 |
-| INV-5 | T-007, T-008, T-013, T-019, T-025, T-028, T-032 |
-| INV-6 | T-009, T-013, T-034, T-032 |
+| INV-1 | T-005, T-006, T-012, T-013, T-020, T-032, T-039, T-043 |
+| INV-2 | T-005, T-014, T-015, T-032, T-039, T-042, T-043 |
+| INV-3 | T-005, T-006, T-014, T-033, T-032, T-039, T-043 |
+| INV-4 | T-005, T-007, T-012, T-033, T-032, T-039, T-043 |
+| INV-5 | T-007, T-008, T-013, T-019, T-025, T-028, T-032, T-039, T-043 |
+| INV-6 | T-009, T-013, T-034, T-032, T-039, T-043 |
 | INV-7 | T-003, T-017, T-018, T-021, T-032 |
-| INV-8 | T-004, T-010, T-023, T-030, T-035, T-032 |
+| INV-8 | T-004, T-010, T-023, T-030, T-035, T-032, T-039, T-040, T-043 |

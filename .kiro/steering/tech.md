@@ -6,8 +6,8 @@ PREVERIX utilizará exclusivamente las siguientes tecnologías:
 
 | Tecnología | Uso previsto |
 |---|---|
-| PHP | Backend web, control de solicitudes y acceso controlado a datos. |
-| MySQL | Persistencia estructurada de organizaciones, cargos, personas, vínculos, fuentes, afirmaciones, expedientes, celdas de matriz, acciones e historial. |
+| PHP con PDO | Backend web, validación de solicitudes y acceso parametrizado a MySQL. |
+| MySQL | Persistencia estructurada e integridad mediante claves, restricciones, enumeraciones y el procedimiento autorizado de versionado. |
 | XAMPP | Entorno local de desarrollo con Apache y MySQL. |
 | HTML | Estructura semántica de las interfaces. |
 | CSS | Presentación visual y diseño adaptable de las interfaces. |
@@ -19,6 +19,15 @@ PREVERIX utilizará exclusivamente las siguientes tecnologías:
 | Mermaid | Representación documental de flujos, entidades y procesos. |
 
 No se incorporarán frameworks frontend, frameworks backend adicionales ni motores de base de datos distintos a los declarados.
+
+## Persistencia del Día 3
+
+- PHP se conecta a MySQL mediante PDO y sentencias preparadas. Los datos del usuario no se concatenan en las consultas.
+- `database/schema.sql` define estructura, claves foráneas, restricciones de integridad, estados permitidos y los permisos/procedimiento descritos en el diseño. La aplicación valida además; no sustituye las restricciones de MySQL.
+- `database/seed.sql` contiene únicamente datos autorizados o simulados conforme al modelo; no crea hechos sobre el cliente sin fuente oficial.
+- `app/config.example.php` es la plantilla versionada y no contiene secretos. La configuración local `app/config.php` no se versiona. Los detalles de conexión y credenciales reales se completan solo en el entorno local y quedan excluidos por `.gitignore`.
+- La cuenta de ejecución de la aplicación no recibe permisos directos de inserción, actualización o eliminación sobre `afirmaciones` ni `afirmacion_fuente`; usa el procedimiento MySQL autorizado para registrar una afirmación inicial o una nueva versión y sus fuentes.
+- En el alcance del Día 3, PHP, PDO y MySQL implementan solo ficha, evidencias y directorio. Gemini, MCP y n8n no se integran a la aplicación todavía.
 
 ## API de Gemini con JSON estructurado
 

@@ -29,6 +29,14 @@
 - No se atribuirá autoridad de compra solo por cargo o nivel jerárquico.
 - Un registro vacío o una consulta sin resultados no implicará que el dato sea inexistente.
 
+## Identificación y visualización de registros simulados
+
+- Los registros simulados de Cargo, Persona y Fuente usarán un `identificador_visible` cuyo prefijo sea exactamente `DEMO-`; `cargos.es_simulado` y `personas.es_simulada`/`fuentes.es_simulada` serán verdaderos.
+- La aplicación mostrará la etiqueta **Simulado** junto a cada cargo, persona o fuente simulada.
+- Un registro real solo se admite con el respaldo oficial permitido por las reglas del reto; no se le asigna identificador DEMO-.
+- Las fuentes oficiales conservan sin modificación su contenido, enlace, autor, sección y fechas originales. Agregar metadatos internos de clasificación no autoriza a alterar esos datos ni a atribuirles contenido que no publican.
+- Toda persona del conjunto semilla será simulada. No se crearán personas reales ni se incorporarán campos de correo o teléfono personal.
+
 ## Protección de datos
 
 - Los datos personales se manejarán con minimización y solo para fines autorizados.

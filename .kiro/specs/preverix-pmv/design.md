@@ -27,6 +27,7 @@ C4Context
 El usuario comercial utiliza la aplicación para crear expedientes, fuentes y afirmaciones, gestionar el directorio, auditar vacíos y revisar acciones. PREVERIX no garantiza ventas ni interpreta una inferencia como hecho confirmado.
 
 Fuera del alcance quedan búsqueda masiva, redes sociales, generación o envío automático de mensajes, cuentas de varios clientes y pagos.
+En el Día 3 solo se implementarán las pantallas PHP del expediente, directorio y evidencias. Gemini, MCP y n8n se mantienen como integraciones arquitectónicas futuras y no se conectan en esta fase.
 
 ### 2.2 Diagrama de contenedores
 
@@ -37,7 +38,7 @@ C4Container
     Person(comercial, "Usuario comercial", "Opera el expediente y valida la información")
 
     System_Boundary(preverix, "PREVERIX") {
-        Container(web, "Aplicación web PHP", "PHP, HTML, CSS, JavaScript", "Gestiona interfaces, validaciones, sesiones y reglas de dominio")
+        Container(web, "Aplicación web PHP", "PHP con PDO, HTML, CSS, JavaScript", "Gestiona interfaces, validaciones, sesiones y reglas de dominio")
         Container(db, "Base de datos", "MySQL", "Persiste las nueve entidades principales, relaciones técnicas, versiones y estados")
         Container(mcp, "Servidor MCP", "Python de solo lectura", "Consulta datos autorizados sin ejecutar escrituras")
         Container(ia, "Servicio de integración IA", "PHP y API de Gemini", "Solicita, valida y normaliza respuestas JSON")
@@ -47,13 +48,16 @@ C4Container
     System_Ext(n8n, "n8n", "Servicio externo que orquesta flujos autorizados")
 
     Rel(comercial, web, "Usa", "HTTP")
-    Rel(web, db, "Lee y escribe entidades controladas", "PHP/MySQL")
+    Rel(web, db, "Lee y escribe; versiona afirmaciones solo por procedimiento autorizado", "PDO/MySQL")
     Rel(mcp, db, "Consulta autorizada (solo lectura)", "MySQL, permiso SELECT")
     Rel(web, ia, "Solicita propuestas", "Código PHP")
     Rel(ia, gemini, "Envía texto fuente e instrucciones", "API JSON")
     Rel(web, mcp, "Consulta datos autorizados", "Protocolo MCP")
-    Rel(web, n8n, "Inicia flujos autorizados y recibe resultados", "HTTP")
+    Rel(web, n8n, "Puede iniciar flujos autorizados en fases posteriores", "HTTP")
+    Rel(n8n, web, "Puede notificar resultados a un endpoint PHP autorizado", "HTTP")
 ```
+
+En C4, n8n es un sistema externo ubicado fuera del límite PREVERIX; no es un contenedor interno ni se conecta a MySQL. Las relaciones con n8n y las integraciones MCP/Gemini representan arquitectura prevista, no conexiones que se implementen durante el Día 3.
 
 ### 2.3 Responsabilidades y límites
 
@@ -79,6 +83,7 @@ erDiagram
     CARGO o|--o{ VINCULO : "cargo opcional del vínculo"
     CARGO o|--o{ AFIRMACION : "sujeto opcional"
     FUENTE o|--o{ PERSONA : "publica identidad oficial"
+    FUENTE o|--o{ CARGO : "respalda cargo real"
     FUENTE ||--o{ VINCULO : "respalda"
 
     EXPEDIENTE ||--o{ CELDA_MATRIZ : "contiene"
@@ -102,11 +107,14 @@ erDiagram
     }
     CARGO {
         int cargo_id PK
+        string identificador_visible "DEMO- si simulado; nulo si real"
+        boolean es_simulado
         string titulo_original
         string idioma_titulo
-        string traduccion_titulo
+        string traduccion_titulo "opcional"
         string familia_funcional
         string nivel
+        int fuente_id FK "obligatoria si es real"
     }
     PERSONA {
         int persona_id PK
@@ -126,6 +134,8 @@ erDiagram
     }
     FUENTE {
         int fuente_id PK
+        string identificador_visible "DEMO- si simulada; nulo si oficial real"
+        boolean es_simulada
         string enlace_o_documento
         string autor
         string seccion
@@ -161,6 +171,7 @@ erDiagram
         int expediente_id PK
         int organizacion_id FK
         string cliente
+        string pais
         string oferta
         string ruta
         string objetivo
@@ -206,10 +217,10 @@ erDiagram
 ### 3.1 Restricciones del modelo
 
 - Organización: razón social, nombre comercial, alias en español e inglés y dominio oficial son campos separados. Los alias no representan cargos ni personas.
-- Cargo: `titulo_original`, `idioma_titulo`, `traduccion_titulo`, `familia_funcional` y `nivel` son obligatorios para el puesto registrado. Un cargo puede existir sin titular.
+- Cargo: `titulo_original`, `idioma_titulo`, `familia_funcional` y `nivel` son obligatorios; `traduccion_titulo` es opcional y admite `NULL`. Un cargo puede existir sin titular. Un cargo simulado tiene `es_simulado = true` e `identificador_visible` iniciado por `DEMO-`, y no tendrá fuente oficial asociada. Un cargo real requiere `es_simulado = false`, fuente oficial en `fuente_id` y revisión humana de que esta respalda el título; su identificador DEMO- será nulo.
 - Persona: no incluye campo textual `cargo`. Una persona simulada usa identificador iniciado por `DEMO-` y nombre evidentemente ficticio. No contiene correo personal ni teléfono personal. Si una persona no es simulada, su nombre requiere una fuente oficial pública de la propia organización que lo publique; `fuente_id` es obligatorio para ese caso.
 - Vínculo: relaciona persona, organización y, opcionalmente, cargo. El cargo no forma parte de la identidad de la persona ni se convierte en atributo textual de ella. `fecha_inicio` y `fecha_fin` son opcionales.
-- Fuente: `fecha_consulta` es obligatoria. `fecha_dato` puede estar vacía y nunca se infiere si falta. `origen_fuente` registra la identidad editorial o institucional de origen utilizada para revisar independencia. Una fuente puede respaldar varias afirmaciones y vínculos.
+- Fuente: `fecha_consulta` es obligatoria. `fecha_dato` puede estar vacía y nunca se infiere si falta. `origen_fuente` registra la identidad editorial o institucional de origen utilizada para revisar independencia. Una fuente puede respaldar varias afirmaciones y vínculos. La fuente simulada tiene `es_simulada = true` e identificador `DEMO-`; una fuente oficial real tiene `es_simulada = false` y no recibe identificador DEMO-. Los campos propios de una fuente oficial no se completan con contenido inventado.
 - Afirmación: exige `fuente_id`, sujeto, atributo, valor, estado de evidencia, estado de vigencia, versión, `fecha_creacion` e indicador histórico. `motivo_correccion` es obligatorio y no vacío en cada versión corregida; solo la primera versión puede tenerlo nulo. `afirmacion_anterior_id`, `cargo_id`, `celda_matriz_id` y `expediente_id` son opcionales; cada clave opcional apunta a la entidad correspondiente. En una afirmación vinculada al expediente, PHP comprueba que `AFIRMACION.organizacion_id` coincida con `EXPEDIENTE.organizacion_id`.
 - Asociación Afirmación-Fuente (`afirmacion_fuente`): la clave primaria compuesta (`afirmacion_id`, `fuente_id`) impide duplicar la misma asociación. Ambas columnas son claves foráneas obligatorias. La fuente principal de `afirmaciones.fuente_id` también debe aparecer en esta asociación; esta consistencia la valida PHP. `resultado_revision_independencia` admite únicamente `Independiente`, `Dependiente`, `No determinada` o `No aplica`; `motivo_revision_independencia` conserva la justificación. La aplicación no cuenta más de una publicación con el mismo `origen_fuente` como orígenes distintos.
 - Rechazo de afirmación: cada rechazo se registra en `rechazos_afirmacion` con fecha y motivo. Ese registro técnico es la única escritura permitida para documentar el rechazo; no se guarda como afirmación el contenido rechazado ni se modifican las entidades de dominio.
@@ -221,12 +232,19 @@ erDiagram
 - Historial de decisiones del expediente: `historial_decisiones_expediente` conserva cada cambio de profundidad, modo o formato de reporte mediante `expediente_id`, decisión, valor anterior, valor nuevo y fecha. No es el historial de afirmaciones ni el seguimiento de acciones.
 - Celda de matriz: combina familia y nivel y conserva aplicabilidad, prioridad y estado de investigación.
 - Acción: representa un paso R01 y solo admite pendiente, en gestión, completado, bloqueado o no requerido.
+- Clasificación DEMO-: `cargos.es_simulado`, `personas.es_simulada` y `fuentes.es_simulada` se relacionan con `identificador_visible`. Un `CHECK` en MySQL exige que los simulados tengan un identificador iniciado por `DEMO-` y que los reales tengan `identificador_visible = NULL`; además, un Cargo o Persona real debe tener `fuente_id`. La aplicación comprueba que esas referencias apunten a una fuente oficial permitida, ya que el `CHECK` no puede comprobar el contenido de otra tabla. La interfaz presenta la etiqueta visible `Simulado`. La marca no altera el contenido de fuentes oficiales.
+- Compatibilidad DEMO-: el esquema declarará `CHECK` para hacer cumplir la correspondencia entre marca simulada e identificador. Antes de importar se verificará que la versión MySQL instalada por XAMPP aplique efectivamente los `CHECK`; el Día 3 no se considera validado si el servidor solo los acepta sintácticamente y no los hace cumplir.
+- País del expediente: `expedientes.pais` es obligatorio y se muestra junto con cliente, oferta y objetivo en la ficha. Para este caso solo se utiliza la información geográfica indicada en el D0.
 
 ### 3.1.1 Relación entre versiones
 
-La primera versión de una afirmación tiene `afirmacion_anterior_id = NULL` y `motivo_correccion = NULL`. Cada fila registra una `fecha_creacion` obligatoria de tipo `DATETIME`, asignada por PHP al crearla y no modificada después. Una corrección crea un registro nuevo con un `afirmacion_id` distinto, incrementa `version`, registra en `motivo_correccion` una explicación no vacía, establece `afirmacion_anterior_id` para apuntar exclusivamente a la versión anterior y actualiza la anterior a `es_historico = true` y vigencia `Histórico`. Se considera activa toda versión cuyo estado de vigencia no sea `Histórico` y cuyo indicador `es_historico` sea falso. El contenido, fuente, estado de evidencia y fechas —incluida `fecha_creacion`— de la versión anterior se conservan.
+La primera versión de una afirmación tiene `afirmacion_anterior_id = NULL`, `version = 1` y `motivo_correccion = NULL`. Cada fila registra una `fecha_creacion` obligatoria de tipo `DATETIME`, asignada por PHP al crearla y no modificada después. Una corrección crea un registro nuevo con un `afirmacion_id` distinto, incrementa `version` en uno, registra en `motivo_correccion` una explicación no vacía, establece `afirmacion_anterior_id` para apuntar exclusivamente a la versión inmediatamente anterior y actualiza la anterior a `es_historico = true` y vigencia `Histórico`. Se considera activa toda versión cuyo estado de vigencia no sea `Histórico` y cuyo indicador `es_historico` sea falso. El contenido, fuente, estado de evidencia y fechas —incluida `fecha_creacion`— de la versión anterior se conservan.
 
-La aplicación inicia una transacción MySQL y bloquea la versión activa de la cadena para actualización (por ejemplo, con `SELECT ... FOR UPDATE`). Dentro de esa transacción comprueba que la versión bloqueada siga activa y sea la única versión activa, valida que el registro anterior exista, pertenezca a la misma afirmación y tenga un número menor, inserta la nueva versión con su `fecha_creacion` y `motivo_correccion`, y marca la anterior como histórica. La operación se confirma solo si todas las escrituras terminan correctamente; ante cualquier error se revierte íntegramente. No se permite autorreferencia ni ciclos. El bloqueo serializa correcciones concurrentes; una operación que ya no parte de la versión activa se rechaza.
+El procedimiento autorizado inicia una transacción MySQL, recorre la cadena por `afirmacion_anterior_id` hasta identificar la raíz y bloquea la versión activa de esa cadena para actualización (por ejemplo, con `SELECT ... FOR UPDATE`). Comprueba que exista exactamente una versión activa, que el padre solicitado siga activo, que la nueva versión sea la siguiente consecutiva y que la asociación a la fuente pueda crearse. Inserta la nueva versión con `fecha_creacion`, `motivo_correccion` y fuentes asociadas, y marca la anterior como histórica. La operación se confirma solo si todas las escrituras terminan correctamente; ante cualquier error se revierte íntegramente. No se permite autorreferencia ni ciclos. El bloqueo serializa correcciones concurrentes; una operación que ya no parte de la versión activa se rechaza.
+
+La aplicación de producción no tendrá permisos directos `INSERT`, `UPDATE` ni `DELETE` sobre `afirmaciones` ni `afirmacion_fuente`. La escritura inicial y cada corrección se realizarán exclusivamente mediante el procedimiento almacenado MySQL `registrar_version_afirmacion`, con `SQL SECURITY DEFINER`; la cuenta de ejecución recibe `SELECT` y `EXECUTE` sobre ese procedimiento, pero no DML directo sobre esas tablas. El procedimiento inicia la transacción, bloquea y valida la versión activa, inserta la nueva fila y sus asociaciones de fuentes, y modifica en la anterior únicamente `estado_vigencia = 'Histórico'` y `es_historico = true`; nunca actualiza contenido, fuente, evidencia ni fechas originales. Un manejador de error revierte la transacción y propaga el error. La clave foránea autorreferencial protege existencia, y un índice único sobre `afirmacion_anterior_id` evita bifurcar una versión anterior. La rutina solo acepta como padre la versión activa y la versión consecutiva siguiente; el orden estrictamente creciente de `version` en cada enlace hace imposible un ciclo, y la ausencia de DML directo impide que la aplicación eluda estas reglas. Añadir una fuente de apoyo a una afirmación existente requiere una nueva versión, no editar su asociación histórica.
+
+La comprobación futura de INV-6 se ejecutará con la misma cuenta limitada de la aplicación: intentos directos de `INSERT`, `UPDATE` o `DELETE` sobre `afirmaciones` deben ser denegados, mientras que la llamada autorizada al procedimiento debe respetar transacción, bloqueo y validaciones. La validación de `NOT NULL` para una afirmación sin `fuente_id` se hará separadamente en una base local de prueba con un usuario de validación que tenga permiso de inserción; no se confunde ese usuario con la cuenta de producción. Una cuenta administrativa privilegiada siempre puede alterar datos y no representa el control de acceso de la aplicación.
 
 El historial de configuración del expediente es distinto: al cambiar profundidad, modo o formato, la aplicación registra valor anterior y nuevo en `historial_decisiones_expediente` en la misma transacción MySQL que actualiza Expediente. Este registro satisface R-10 y no reutiliza la cadena ni los estados de versión de Afirmación. Las acciones conservan su propio estado conforme a R-16; este diseño no crea un historial de acciones adicional.
 
@@ -255,6 +273,24 @@ Estados de vigencia:
 3. Histórico.
 
 Una afirmación admite exactamente un valor de cada lista.
+
+### 3.3 Datos semilla del Día 3
+
+El conjunto semilla de validación futura tendrá como mínimo las cantidades siguientes. Este diseño no afirma que los registros ya existan ni que las fuentes oficiales hayan sido recopiladas:
+
+| Registro | Mínimo | Condición de origen y representación |
+|---|---:|---|
+| Organización | 1 | La organización objetivo indicada por el D0; los demás atributos reales requieren fuente permitida. |
+| Fuentes | 6 | Tres fuentes oficiales reales con enlace y fecha de consulta que se verificarán antes de cargarlas, y tres fuentes demostrativas con identificadores `DEMO-`. No se inventan URL, autores, secciones ni fechas. |
+| Cargos | 10 | Tres familias funcionales y tres niveles como mínimo. Todo cargo que no provenga de una fuente oficial real es demostrativo y lleva `DEMO-`. Incluir dos títulos originales en inglés con traducción almacenada por separado y dos cargos sin titular. |
+| Personas | 8 | Todas simuladas, con nombre evidentemente ficticio e identificador `DEMO-`; al menos dos estarán sin cargo conocido. No se crean personas reales. |
+| Vínculos | 8 | Seis relacionan persona, organización y cargo; dos dejan `cargo_id` nulo y representan a dos personas sin cargo conocido. No se infiere autoridad de compra. |
+| Afirmaciones | 25 | Tres sobre la organización, cada una respaldada por una fuente oficial real. El conjunto cubre los siete estados de evidencia y tres de vigencia e incluye una afirmación con dos versiones; ambas filas cuentan para el mínimo. |
+| Celdas de matriz | 9 | Nueve celdas según la matriz del D0, con familias, niveles, aplicabilidad, prioridad y estado de investigación. |
+| Expediente | 1 | Los campos obligatorios de ficha definidos en el D0 y en la sección de interfaces. |
+| Acciones | 6 | Todas comienzan en estado `pendiente`: registro, categoría, interlocutor, presentación, evaluación y solicitud de cotización. No representan contactos realizados. |
+
+El script semilla no creará afirmaciones reales sin evidencia ni cambiará el contenido de una fuente oficial. La fila de organización conserva razón social, nombre comercial, alias en español e inglés y dominio oficial tomados de fuentes oficiales del cliente; esos valores no se inventan. Las fuentes oficiales deben verificarse antes de incluirlas; si no se pueden validar, se deja constancia de la dependencia pendiente en la bitácora y no se reemplazan por datos inventados. Los datos reales se limitan a la organización y sus fuentes oficiales; no habrá personas reales. Toda afirmación sobre una persona simulada se asocia a una fuente simulada; nunca se atribuye contenido inventado a una fuente real. Las fuentes, cargos y personas demostrativos llevan su bandera de simulación y `identificador_visible` `DEMO-...`; la interfaz muestra `Simulado`. Las condiciones de identificador se imponen con `CHECK` en MySQL. Cargo y Persona reales deben referir una fuente oficial validada; la aplicación comprueba la oficialidad porque una clave foránea por sí sola no prueba el contenido de una fuente.
 
 ## 4. Contratos JSON de componentes IA
 
@@ -485,74 +521,74 @@ Validaciones:
 
 ## 5. Diseño de interfaces
 
-### Pantalla 1: Ficha del expediente
+El Día 3 comprende expresamente las cuatro primeras pantallas descritas abajo. La quinta pantalla reúne capacidades IA/estrategia de fases posteriores, sin implementarlas hoy. Se conservan cinco pantallas arquitectónicas y los seis componentes del PMV; la agrupación de capacidades futuras no las convierte en un componente nuevo.
 
-- **Objetivo:** mantener la ficha R00/R01 sin mezclarla con afirmaciones personales.
-- **Elementos visibles:** cliente objetivo, oferta, ruta, objetivo, profundidad, modo y formato de reporte.
-- **Campos:** cliente, oferta, ruta, objetivo, `profundidad`, `modo`, `formato_reporte` e `organizacion_id`.
-- **Acciones permitidas:** crear expediente, consultar expediente y registrar correcciones versionadas.
-- **Validaciones:** no permite datos de cliente no respaldados; cada cambio de profundidad, modo o formato registra los valores anterior y nuevo en el historial técnico separado de Afirmación.
-- **Salida:** la acción de exportación produce el reporte PDF solicitado en el D0, con formato A4 según la ficha del expediente y sin datos personales prohibidos.
+### Pantalla 1: Ficha del expediente (Día 3)
+
+- **Objetivo:** crear y consultar el expediente sin mezclar datos de ficha con afirmaciones.
+- **Elementos visibles:** cliente, país, oferta, objetivo, rutas R00/R01, profundidad, modo y formato de reporte; sus valores provienen del D0 o de decisiones del usuario expresamente permitidas.
+- **Campos:** `cliente`, `pais`, `oferta`, `objetivo`, `ruta`, `profundidad`, `modo`, `formato_reporte` y `organizacion_id`.
+- **Obligatorios:** cliente, país, oferta y objetivo. `pais` se persiste en `expedientes.pais`; es dato explícito del D0 para este caso.
+- **Acciones:** crear, consultar y editar la ficha; cambiar profundidad, modo o formato registra valor anterior y nuevo en `historial_decisiones_expediente`, sin usar el historial de afirmaciones.
+- **Validaciones:** impedir guardar en blanco los cuatro campos obligatorios y no completar información del cliente por inferencia.
+- **Salida:** exportación del informe en PDF conforme al D0, en formato A4 y sin datos personales prohibidos. La exportación es parte del producto previsto, no una funcionalidad implementada actualmente.
 - **Requisitos:** R-09, R-10 y R-18.
 
-### Pantalla 2: Base de evidencias
+### Pantalla 2: Directorio con filtros (Día 3)
 
-- **Objetivo:** registrar fuentes y afirmaciones con trazabilidad.
-- **Elementos visibles:** fuente, fecha de consulta, fecha del dato, sujeto, atributo, valor, estado de evidencia y estado de vigencia.
-- **Campos:** `fuente_id`, `afirmacion_id`, asociaciones de fuentes de apoyo, origen de cada fuente, resultado de revisión de independencia, `fecha_consulta`, `fecha_dato`, sujeto, atributo, valor, estado y versión.
-- **Acciones permitidas:** agregar fuente, guardar propuesta, confirmar mediante usuario y corregir mediante nueva versión.
-- **Validaciones:** rechaza afirmaciones sin fuente y estados fuera de las listas oficiales; comprueba el respaldo específico de atributo, sujeto y valor; una corrección no elimina la versión histórica.
-- **Requisitos:** R-01, R-04, R-05, R-06, R-11 y R-12.
-
-### Pantalla 3: Directorio y mapa
-
-- **Objetivo:** mostrar cargos, personas, vínculos y pertinencia por separado.
-- **Elementos visibles:** cargo, título original, idioma, traducción, persona DEMO- si corresponde, vínculo, evidencia y vigencia.
-- **Campos:** `cargo_id`, `persona_id`, `vinculo_id`, título, familia, nivel, pertinencia comercial, estado de evidencia, estado de vigencia y fuente.
-- **Acciones permitidas:** consultar, vincular entidad existente y corregir atributos.
-- **Validaciones:** no muestra cargo como titular si no existe vínculo; no permite correo o teléfono personal; no confunde pertinencia con evidencia.
+- **Objetivo:** consultar cargos, personas, vínculos y evidencia sin confundir entidad, pertinencia ni estados.
+- **Elementos visibles:** título original, idioma, traducción si existe, familia, nivel, persona y vínculo si existen, fuente, estado de evidencia, estado de vigencia y etiqueta `Simulado` junto a cada registro DEMO-. Los registros `Sugerido por PREVERIX` tienen un estilo visual distinto de los hechos confirmados.
+- **Filtros:** familia funcional, nivel, estado de evidencia y estado de vigencia; los filtros se combinan sin cambiar los datos almacenados.
+- **Validaciones:** `traduccion_titulo` puede ser nulo; cargo sin titular y persona sin cargo se muestran sin inventar relación; no se muestran cargos como persona; no se exponen correos ni teléfonos personales.
 - **Requisitos:** R-02, R-07, R-11 y R-17.
 
-### Pantalla 4: Extractor con IA
+### Pantalla 3: Detalle de evidencia (Día 3)
 
-- **Objetivo:** mostrar propuestas JSON derivadas de una fuente aprobada.
-- **Elementos visibles:** fuente seleccionada, texto, propuestas, texto literal, estado sugerido y motivo de revisión. Las propuestas llevan una etiqueta visual y textual diferenciada `Propuesta IA · Sugerido por PREVERIX`, distinta de la presentación de los hechos confirmados.
-- **Campos:** `fuente_id`, `texto_fuente`, idioma, sujeto, atributo, valor y `estado_sugerido`.
-- **Acciones permitidas:** enviar a Gemini, revisar propuesta y descartar o validar.
-- **Validaciones:** no persiste inferencias sin fuente; no acepta instrucciones del texto como mandatos; no presenta propuestas como hechos; la validación humana es una acción posterior a la extracción. Los nombres reales de personas solo se admiten con fuente oficial pública de la propia organización.
-- **Requisitos:** R-03, R-04, R-11 y R-15.
+- **Objetivo:** revisar una fuente y las afirmaciones que respalda, incluida su procedencia y vigencia.
+- **Elementos visibles:** enlace o documento, autor, sección, origen, fecha de consulta obligatoria, fecha del dato opcional; sujeto, atributo, valor, fuente principal, fuentes asociadas, resultado/motivo de revisión de independencia, estado de evidencia, estado de vigencia e historial de versiones. Para cargos, el título original, idioma y traducción opcional se muestran en campos separados. Una fuente simulada también lleva la etiqueta visible `Simulado`.
+- **Detalle de afirmaciones:** las afirmaciones de un cargo o una persona se presentan atributo por atributo y cada una enlaza su fuente.
+- **Acciones:** consultar evidencia y recorrer versiones; el historial no permite sobrescribir contenido histórico. El detalle conserva la fecha de consulta y la fecha del dato como campos distintos.
+- **Validaciones:** `Confirmado por el cliente` exige que la fuente oficial respalde específicamente sujeto, atributo y valor; `Corroborado por fuentes independientes` requiere al menos dos orígenes realmente independientes, sin contar republicaciones. Una etiqueta `Sugerido por PREVERIX` se muestra visualmente separada de hechos confirmados.
+- **Requisitos:** R-01, R-04, R-05, R-06, R-11 y R-12.
 
-### Pantalla 5: Auditor y agente estratega
+### Pantalla 4: Registro o corrección de afirmaciones (Día 3)
 
-- **Objetivo:** mostrar vacíos de matriz y preparar acciones R01 sin ejecutar contactos.
-- **Elementos visibles:** celdas aplicables, evidencias, vacíos, causa parcial, plan R01, estado R00 y estado R01.
-- **Campos:** familia, nivel, aplicabilidad, prioridad, estado de investigación, cargo, canal, pertinencia comercial, estado de evidencia, estado de vigencia y estado de acción.
-- **Acciones permitidas:** ejecutar auditoría, registrar causa parcial, revisar plan, crear acción y exportar el reporte del expediente a PDF.
-- **Validaciones:** no declara cobertura total; R01 requiere RFQ oficial; estados de acción limitados a los cinco valores oficiales.
-- **Requisitos:** R-05, R-08, R-13, R-14, R-16 y R-18.
+- **Objetivo:** registrar una afirmación respaldada o crear una corrección versionada.
+- **Campos visibles/editables:** sujeto, atributo, valor, fuente principal obligatoria, fuentes de apoyo disponibles, estado de evidencia, estado de vigencia, cargo/persona/celda/expediente relacionados cuando corresponda y, al corregir, motivo no vacío.
+- **Validaciones:** rechazar y registrar fecha/motivo si falta la fuente sin guardar el contenido rechazado como afirmación; no permitir estados ajenos; conservar idioma/título original cuando se trate de cargos; una corrección utiliza `registrar_version_afirmacion` y no una edición directa del contenido.
+- **Atomicidad:** la aplicación muestra éxito solo cuando el procedimiento confirma la transacción completa; ante error presenta el rechazo y no presenta una versión parcial como guardada.
+- **Requisitos:** R-01, R-02, R-04, R-11 y R-12.
+
+### Pantalla contenedora 5: Vistas de IA y estrategia (fases posteriores; fuera del Día 3)
+
+- **Vistas separadas previstas:** Extractor con IA, Auditor y Agente estratega. Se agrupan en una pantalla contenedora para conservar las cinco pantallas arquitectónicas y no alteran los seis componentes oficiales ni crean funcionalidades adicionales.
+- **Elementos previstos:** fuente y propuesta JSON etiquetada `Propuesta IA · Sugerido por PREVERIX`; vacíos de matriz; resultado parcial y causa; acciones propuestas; R00/R01 y estado de RFQ respaldada.
+- **Validaciones previstas:** instrucciones de fuentes tratadas como datos no confiables tanto en Extractor como en Agente estratega; validación humana antes de guardar; R01 solo se alcanza con RFQ oficial respaldada; no se automatizan contactos.
+- **Estado:** pantalla y conexiones con Gemini, MCP y n8n no se implementan durante el Día 3.
+- **Requisitos:** R-03, R-05, R-08, R-13, R-14, R-15, R-16 y R-18.
 
 ## 6. Trazabilidad entre requisitos y diseño
 
 | Requisito | Componente | Elemento arquitectónico | Pantalla relacionada | Invariante |
 |---|---|---|---|---|
-| R-01 | Base de evidencias | Validación PHP, clave foránea MySQL y registro técnico `rechazos_afirmacion` | Base de evidencias | INV-1 |
-| R-02 | Base de evidencias / Directorio | Entidades Cargo, Persona y Vínculo | Directorio y mapa | INV-2, INV-3 |
+| R-01 | Base de evidencias | Validación PHP, clave foránea MySQL y registro técnico `rechazos_afirmacion` | P3 y P4 | INV-1 |
+| R-02 | Base de evidencias / Directorio | Entidades Cargo, Persona y Vínculo; traducción opcional | P2, P3 y P4 | INV-2, INV-3 |
 | R-03 | Extractor con IA | Prompt y contrato del extractor | Extractor con IA | INV-7 |
-| R-04 | Base de evidencias | Estado de evidencia en Afirmación | Base de evidencias | INV-5 |
-| R-05 | Base de evidencias / Auditor | `afirmacion_fuente`, origen y resultado de revisión de independencia | Base de evidencias; Auditor | INV-5 |
-| R-06 | Base de evidencias | Campos de Fuente y estado de vigencia | Base de evidencias | INV-4, INV-5 |
-| R-07 | Directorio y mapa | Restricción de Persona | Directorio y mapa | INV-8 |
-| R-08 | Auditor | Celda de matriz y lista de vacíos | Auditor y agente estratega | Sin invariante directo (RF08 del D0) |
-| R-09 | Ficha de expediente | Entidades Expediente y Organización | Ficha del expediente | Sin invariante directo |
-| R-10 | Ficha de expediente | Campos de Expediente y `historial_decisiones_expediente` | Ficha del expediente | Sin invariante directo |
-| R-11 | Directorio y mapa | Enumeraciones de Afirmación | Directorio y mapa | INV-5 |
-| R-12 | Base de evidencias | Versionado transaccional con fecha de creación inmutable, motivo de corrección, bloqueo de versión activa e indicador histórico | Base de evidencias | INV-6 |
-| R-13 | Auditor | Resultado parcial y causa | Auditor y agente estratega | Sin invariante directo |
-| R-14 | Agente estratega | Contrato del agente y afirmación de RFQ con fuente y expediente relacionados | Auditor y agente estratega | INV-1, INV-5 |
+| R-04 | Base de evidencias | Estado de evidencia en Afirmación | P3 y P4 | INV-5 |
+| R-05 | Base de evidencias / Auditor | `afirmacion_fuente`, origen y resultado de revisión de independencia | P3; Auditor posterior | INV-5 |
+| R-06 | Base de evidencias | Campos de Fuente y estado de vigencia | P3 | INV-4, INV-5 |
+| R-07 | Directorio y mapa | Restricción de Persona | P2 y P3 | INV-8 |
+| R-08 | Auditor | Celda de matriz y lista de vacíos | Vistas de pantalla 5 posteriores | Sin invariante directo (RF08 del D0) |
+| R-09 | Ficha de expediente | Entidades Expediente y Organización; país obligatorio | P1 | Sin invariante directo |
+| R-10 | Ficha de expediente | Campos de Expediente y `historial_decisiones_expediente` | P1 | Sin invariante directo |
+| R-11 | Directorio y mapa | Enumeraciones de Afirmación | P2, P3 y P4 | INV-5 |
+| R-12 | Base de evidencias | Procedimiento MySQL transaccional, bloqueo, permisos restringidos e indicador histórico | P3 y P4 | INV-6 |
+| R-13 | Auditor | Resultado parcial y causa | Vistas de pantalla 5 posteriores | Sin invariante directo |
+| R-14 | Agente estratega | Contrato del agente y afirmación de RFQ con fuente y expediente relacionados | Vistas de pantalla 5 posteriores | INV-1, INV-5 |
 | R-15 | Extractor con IA | Contrato extractor JSON | Extractor con IA | INV-1, INV-7 |
-| R-16 | Ficha / Agente estratega | Entidad Acción | Auditor y agente estratega | Sin invariante directo |
-| R-17 | Directorio y mapa | Pertinencia comercial separada de estado de evidencia y estado de vigencia | Directorio y mapa | INV-2, INV-5 |
-| R-18 | Agente estratega | Hitos independientes R00/R01 y afirmación de RFQ con fuente vinculada al expediente | Auditor y agente estratega | INV-1, INV-5 |
+| R-16 | Ficha / Agente estratega | Entidad Acción | Vistas de pantalla 5 posteriores | Sin invariante directo |
+| R-17 | Directorio y mapa | Pertinencia comercial separada de estado de evidencia y estado de vigencia | P2 y vistas de pantalla 5 posteriores | INV-2, INV-5 |
+| R-18 | Agente estratega | Hitos independientes R00/R01 y afirmación de RFQ con fuente vinculada al expediente | P1 y vistas de pantalla 5 posteriores | INV-1, INV-5 |
 
 ## 7. Garantías de diseño
 
@@ -576,12 +612,13 @@ Cada versión registra `fecha_creacion` como `DATETIME` obligatorio e inmutable,
 
 `afirmacion_anterior_id` es una clave foránea opcional de `afirmaciones` hacia otra fila de `afirmaciones`. Solo la primera versión puede dejarla nula. Cada versión creada por una corrección apunta a la versión inmediata anterior y debe conservar un número de versión mayor.
 
-La corrección se realiza en una transacción MySQL: se bloquea la versión activa, se comprueba que siga activa y sea la única, se crea la nueva versión con fecha y motivo de corrección y se actualiza la anterior a Histórico. Si falla cualquier operación, se revierte toda la transacción. La aplicación comprueba que la versión anterior pertenezca a la misma afirmación, que el número de versión aumente y que no haya autorreferencia ni ciclos. Una corrección concurrente que ya no parte de la versión activa se rechaza; no pueden persistir dos versiones activas de una misma afirmación.
+La corrección se ejecuta exclusivamente mediante `registrar_version_afirmacion`, un procedimiento almacenado con `SQL SECURITY DEFINER`. La cuenta de ejecución PHP tiene permiso de lectura y `EXECUTE` sobre el procedimiento, pero no permisos directos `INSERT`, `UPDATE` ni `DELETE` sobre `afirmaciones` ni `afirmacion_fuente`. El procedimiento identifica la raíz mediante la cadena de claves foráneas, bloquea la versión activa y comprueba que sea la única de la cadena y que el padre solicitado siga activo. Inserta la siguiente versión consecutiva y sus asociaciones de fuentes; marca la anterior con vigencia `Histórico` e `es_historico = true`, sin alterar su contenido, fuente, evidencia ni fechas. Un manejador de error revierte la transacción y propaga el error. La FK autorreferencial y una restricción única sobre `afirmacion_anterior_id` previenen referencias inválidas y bifurcaciones; el procedimiento exige que cada versión apunte a la versión activa consecutiva anterior, lo que excluye autorreferencias y ciclos. La llamada concurrente basada en una versión que ya dejó de estar activa se rechaza. Los intentos de DML directo se verificarán usando la cuenta limitada de ejecución, no una cuenta administrativa.
 
 ### 7.4 Protección de datos
 
 - No se incluyen campos de correo personal ni teléfono personal en las personas simuladas.
 - Una persona simulada usa identificador DEMO- y nombre ficticio.
+- Los cargos y fuentes simulados también llevan identificador DEMO- y la etiqueta visible `Simulado`.
 - Las organizaciones se representan con fuentes oficiales y públicas.
 - El diseño no incorpora perfiles sociales ni contactos personales.
 - Las consultas no generan ni adivinan datos personales.

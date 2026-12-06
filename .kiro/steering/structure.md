@@ -6,6 +6,28 @@
 preverix-AlmeydaChico/
 ├─ README.md
 ├─ .gitignore
+├─ database/
+│  ├─ schema.sql
+│  └─ seed.sql
+├─ app/
+│  ├─ config.example.php
+│  ├─ config.php                 # local, excluido de Git
+│  ├─ index.php
+│  ├─ config/
+│  │  └─ database.php
+│  ├─ includes/
+│  │  ├─ bootstrap.php
+│  │  ├─ header.php
+│  │  └─ footer.php
+│  ├─ modules/
+│  │  ├─ expediente.php
+│  │  ├─ directorio.php
+│  │  ├─ evidencias.php
+│  │  └─ afirmaciones.php
+│  └─ assets/
+│     ├─ css/app.css
+│     ├─ js/app.js
+│     └─ img/.gitkeep
 ├─ .kiro/
 │  ├─ steering/
 │  │  ├─ product.md
@@ -19,6 +41,7 @@ preverix-AlmeydaChico/
 └─ docs/
    ├─ D0.pdf
    ├─ validacion.md
+   ├─ bitacora-dia3.md
    └─ adr/
       ├─ ADR-001-validacion-fuentes.md
       └─ ADR-002-historial-versiones.md
@@ -27,13 +50,18 @@ preverix-AlmeydaChico/
 - `.kiro/steering/`: reglas persistentes de producto, tecnología y estructura.
 - `.kiro/specs/preverix-pmv/`: requisitos, diseño y tareas del PMV.
 - `docs/`: documentación técnica y de validación.
+- `database/`: scripts MySQL versionados para estructura y datos semilla.
+- `app/`: aplicación PHP; `index.php` enruta P1–P4 a `modules/expediente.php`, `modules/directorio.php`, `modules/evidencias.php` y `modules/afirmaciones.php`. `config/database.php` crea la conexión PDO compartida, `includes/` contiene el marco compartido y `assets/` los recursos estáticos.
+- `app/config.example.php`: plantilla versionable sin credenciales reales.
+- `app/config.php`: configuración local excluida de Git; obtiene las credenciales de variables de entorno.
 - `docs/adr/`: registros de decisiones arquitectónicas.
+- `docs/bitacora-dia3.md`: registro del trabajo, prompts, decisiones y fuentes del Día 3.
 - `README.md`: descripción general del proyecto.
 - `D0.pdf`: documento base corregido del Día 1.
 - `validacion.md`: trazabilidad, correcciones a GitHub Copilot y registro de uso de IA.
 - `.gitignore`: debe excluir `.env` y otros secretos; el repositorio no contiene claves de API.
 
-Los archivos de implementación no se crearán hasta una instrucción posterior. Esta estructura no introduce componentes ni funcionalidades fuera del PMV.
+P1, P2, P3 y P4 están implementadas para el Día 3. Las integraciones de Gemini, MCP y n8n permanecen fuera de esta etapa.
 
 ## Convenciones de nombres de archivos
 
@@ -63,7 +91,7 @@ Las nueve entidades obligatorias se representan con las siguientes tablas:
 | Vínculo | `vinculos` | `vinculo_id` | Relaciona persona, organización y cargo opcional con fechas opcionales. |
 | Fuente | `fuentes` | `fuente_id` | Guarda enlace o documento, autor, sección y fechas. |
 | Afirmación | `afirmaciones` | `afirmacion_id` | Guarda sujeto, atributo, valor, fuente, estados, versión e histórico. |
-| Expediente | `expedientes` | `expediente_id` | Conserva cliente, oferta, ruta, objetivo y decisiones del D0. |
+| Expediente | `expedientes` | `expediente_id` | Conserva cliente, país, oferta, ruta, objetivo y decisiones del D0. |
 | Celda de matriz | `celdas_matriz` | `celda_matriz_id` | Registra familia, nivel, aplicabilidad, prioridad y estado de investigación. |
 | Acción | `acciones` | `accion_id` | Registra un paso R01 con responsable, fecha, canal y estado. |
 
@@ -113,12 +141,13 @@ accion_id
 ### Convenciones por entidad
 
 - **Organización:** deberá registrar razón social, nombre comercial, alias en español e inglés y dominio oficial. Los datos se documentarán con fuentes oficiales y públicas.
-- **Cargo:** deberá conservar `titulo_original`, `idioma_titulo`, `traduccion_titulo`, `familia_funcional` y `nivel`. Puede existir sin titular.
+- **Cargo:** deberá conservar `titulo_original`, `idioma_titulo`, `traduccion_titulo` (opcional), `familia_funcional` y `nivel`. Puede existir sin titular y referir fuente oficial cuando sea real.
 - **Persona:** almacenará datos mínimos permitidos y un identificador. Una persona simulada tendrá identificador con prefijo `DEMO-`. Una persona real solo se registra si la propia organización publica su nombre en una fuente oficial pública, relacionada mediante `fuente_id`. No incluirá un campo textual `cargo`.
 - **Vínculo:** relacionará `persona_id`, `organizacion_id` y, opcionalmente, `cargo_id`. `fecha_inicio` y `fecha_fin` serán opcionales.
 - **Fuente:** deberá contener `enlace_o_documento`, `autor`, `seccion`, `origen_fuente`, `fecha_consulta` obligatoria y `fecha_dato` opcional.
+- **Identificación simulada:** Cargo tendrá `es_simulado`; Persona y Fuente tendrán `es_simulada`. Las tres tablas incluirán `identificador_visible`. En registros simulados el identificador comenzará por `DEMO-`; en registros reales el indicador será falso y el identificador DEMO- quedará nulo. Los cargos y personas reales requieren respaldo oficial registrado. La etiqueta visible será `Simulado`; estos metadatos nunca alteran el contenido de una fuente oficial.
 - **Afirmación:** deberá contener `sujeto`, `atributo`, `valor`, `fuente_id` obligatorio, estado de evidencia, estado de vigencia, `version`, `fecha_creacion` e indicador de histórico. `motivo_correccion` será obligatorio en cada versión corregida y nulo únicamente en la primera versión. Podrá referenciar `cargo_id`, `celda_matriz_id` y `expediente_id` opcionales.
-- **Expediente:** deberá conservar `cliente`, `oferta`, `ruta`, `objetivo`, `profundidad`, `modo` y `formato_reporte`. Las tres decisiones de profundidad, modo y formato procederán del D0.
+- **Expediente:** deberá conservar `cliente`, `pais`, `oferta`, `ruta`, `objetivo`, `profundidad`, `modo` y `formato_reporte`. Cliente, país, oferta y objetivo son obligatorios en la ficha. Las tres decisiones de profundidad, modo y formato procederán del D0.
 - **Celda de matriz:** deberá identificar `familia`, `nivel`, `aplicable`, `prioridad` y `estado_investigacion`. Familias y niveles representan la matriz de investigación, no cargos confirmados.
 - **Acción:** deberá representar el paso del plan R01 mediante `descripcion_paso`, `responsable`, `fecha`, `canal` y `estado`. El estado debe ser uno de: pendiente, en gestión, completado, bloqueado o no requerido.
 - **Asociación técnica afirmación-fuente:** la clave primaria compuesta evita duplicar la pareja de identificadores. Debe registrar resultado y motivo de revisión de independencia; la fuente principal de la afirmación también forma parte de sus asociaciones.

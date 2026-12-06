@@ -2,7 +2,7 @@
 
 ## Propósito del producto
 
-PREVERIX es un motor de inteligencia comercial B2B diseñado para apoyar una prospección comercial responsable dirigida a organizaciones de sectores industriales. El proyecto corresponde a una modalidad individual desarrollado por Almeyda Chico Jesús en el marco del curso de Inteligencia Artificial de la Universidad Nacional de Cañete, bajo la dirección de la Dra. Amanda Durán Carhuamaca.
+PREVERIX es un motor de inteligencia comercial B2B diseñado para apoyar una prospección comercial responsable dirigida a organizaciones de sectores industriales. El proyecto corresponde a una modalidad individual desarrollado por Almeyda Chico Jesús Jean Piere en el marco del curso de Inteligencia Artificial de la Universidad Nacional de Cañete, bajo la dirección de la Dra. Amanda Durán Carhuamaca.
 
 El caso inicial se concentra en un proveedor de productos de plástico reforzado con fibra de vidrio (FRP/PRFV), específicamente rejillas, plataformas y tuberías. Como cliente objetivo se define a Minera Las Bambas, ubicada en Perú. No se registrará información comercial no documentada sobre dicha organización, y no se afirmará que exista una relación comercial previa: según el alcance entregado, el proveedor nunca le ha vendido.
 

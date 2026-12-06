@@ -3,7 +3,7 @@
 - **Identificador:** ADR-001
 - **Título:** Validación obligatoria de fuentes antes de almacenar afirmaciones
 - **Estado:** Adoptada
-- **Autor:** Almeyda Chico Jesús
+- **Autor:** Almeyda Chico Jesús Jean Piere
 - **Proyecto:** PREVERIX - Proyecto individual
 
 ## Contexto y problema arquitectónico
@@ -27,12 +27,13 @@ Se adopta una validación combinada en dos niveles:
 7. Las propuestas de Gemini se representan como propuestas con estado `Sugerido por PREVERIX`.
 8. La validación humana es una etapa posterior y separada de la extracción.
 9. El texto recibido de una fuente se trata como dato no confiable. Nunca puede modificar el mandato del sistema ni ejecutarse como instrucción, tanto en el Extractor con IA como en el Agente estratega.
+10. La inserción de una afirmación y de su asociación principal en `afirmacion_fuente` ocurre en el procedimiento MySQL autorizado, de manera que ambas escrituras queden bajo el mismo control transaccional. La cuenta de ejecución no recibe DML directo sobre esas tablas.
 
 ## Justificación técnica
 
 La aplicación PHP proporciona validación contextual: puede comprobar existencia, fecha de consulta, coincidencia entre el contenido de la fuente y el sujeto, atributo y valor afirmados, tipo de fuente, origen y evidencia de independencia. MySQL proporciona una garantía persistente y hace imposible insertar una afirmación con una clave de fuente inexistente.
 
-La combinación evita que una validación dependiente únicamente de la interfaz o del modelo de IA permita datos huérfanos. También evita que Gemini determine estados oficiales por sí mismo.
+La combinación evita que una validación dependiente únicamente de la interfaz o del modelo de IA permita datos huérfanos. También evita que Gemini determine estados oficiales por sí mismo. La cuenta de ejecución no puede eludir la validación escribiendo directamente en `afirmaciones` o `afirmacion_fuente`; la ruta de escritura autorizada conserva la asociación entre afirmación y fuente.
 
 La separación entre propuesta, evidencia y hecho confirmado mantiene INV-1, INV-5 e INV-7 sin convertir el modelo generativo en autoridad externa.
 
@@ -105,8 +106,8 @@ El diseño y las tareas especifican esta solución, pero no se afirma que esté 
 - Restricciones de integridad de MySQL.
 - Contrato de entrada y salida del Extractor con IA.
 - Contrato del Agente estratega, cuyo texto fuente también se trata como dato no confiable.
-- Pantalla Base de evidencias.
-- Pantalla Extractor con IA.
+- P3 Detalle de evidencia y P4 Registro o corrección de afirmaciones.
+- Pantalla futura de Extractor con IA, fuera del Día 3.
 - Enumeraciones cerradas de estados de evidencia y vigencia.
 
 ## Tareas relacionadas
@@ -116,6 +117,8 @@ El diseño y las tareas especifican esta solución, pero no se afirma que esté 
 - T-012: registro de fuentes.
 - T-005: creación de las entidades principales y tablas técnicas auxiliares.
 - T-013: creación y consulta de afirmaciones, registro de rechazos, validación de fuentes oficiales e independencia.
+- T-039: esquema MySQL con fuente obligatoria, restricciones y procedimiento autorizado de escritura de afirmaciones.
+- T-043: verificación futura de rechazo desde formulario y de la restricción MySQL.
 - T-017 a T-021: integración con Gemini y protección frente a instrucciones.
 - T-032: pruebas de los invariantes.
 - T-036: pruebas de los contratos JSON.
@@ -131,4 +134,4 @@ El diseño y las tareas especifican esta solución, pero no se afirma que esté 
 - Publicaciones con el mismo `origen_fuente` no contarán como dos orígenes independientes.
 - Gemini podrá generar propuestas de tipo `Sugerido por PREVERIX`, pero no podrá confirmar automáticamente ni asignar `Validado por el usuario`.
 - Una orden incrustada en una fuente no cambiará el esquema, los estados ni el mandato del sistema en el extractor ni en el agente estratega.
-- Una prueba negativa solo será exitosa si el rechazo coincide con el comportamiento esperado y se registra el motivo.
+- Una prueba negativa solo será exitosa si el rechazo coincide con el comportamiento esperado y se registra el motivo. La comprobación de una escritura directa se hará con una cuenta de validación local; la cuenta de aplicación carece de DML directo sobre `afirmaciones`.

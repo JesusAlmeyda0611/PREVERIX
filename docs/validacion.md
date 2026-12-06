@@ -1,6 +1,6 @@
 # PREVERIX — Validación documental
 
-**Autor:** Almeyda Chico Jesús
+**Autor:** Almeyda Chico Jesús Jean Piere
 **Modalidad:** Individual
 **Proyecto:** PREVERIX
 **Fecha de revisión documental:** 5 de diciembre de 2026

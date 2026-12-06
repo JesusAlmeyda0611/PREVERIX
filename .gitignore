@@ -23,6 +23,12 @@ credentials/
 *.local.*
 config.local.*
 local.settings.*
+/app/config.php
+/app/*.local
+/app/*.local.*
+/app/*credentials*
+/app/*secret*
+/app/*.env
 .ssh/
 .aws/credentials
 
@@ -56,6 +62,7 @@ Thumbs.db
 logs/
 
 # Documentos originales del reto (no incluir en el repositorio público)
+/docs/Reto-PREVERIX-Dia3.docx
 /docs/*.docx
 /docs/*.DOCX
 /docs/**/*.docx

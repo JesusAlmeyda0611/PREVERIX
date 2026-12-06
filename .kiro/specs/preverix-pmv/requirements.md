@@ -45,7 +45,7 @@ Los tres estados de vigencia son: Vigente con evidencia, Vigencia pendiente e Hi
 - **Descripción:** La persona, el cargo y el vínculo deben ser entidades distintas. Puede existir un cargo sin titular y una persona sin cargo.
 - **Criterios de aceptación:**
   - Cuando se registra un cargo y una persona, el sistema debe crear registros separados y exigir que su relación utilice un vínculo explícito.
-  - Cuando se registra un cargo, el sistema debe conservar `titulo_original` tal como aparece en la fuente y almacenar idioma y traducción en campos separados.
+  - Cuando se registra un cargo, el sistema debe conservar `titulo_original` tal como aparece en la fuente, almacenar idioma y traducción en campos separados y permitir que `traduccion_titulo` sea nulo cuando no exista traducción disponible.
   - Cuando se consulta un cargo sin titular, el sistema debe mostrar el cargo sin exigir `persona_id`.
   - Cuando se consulta una persona sin vínculo laboral, el sistema debe mostrar la persona sin agregar un cargo textual al registro.
 
@@ -119,9 +119,9 @@ Los tres estados de vigencia son: Vigente con evidencia, Vigencia pendiente e Hi
 - **Componente:** Ficha de expediente.
 - **Nombre:** Registro de cliente, oferta y ruta.
 - **Historia de usuario:** Como usuario comercial, quiero consultar la ficha de Minera Las Bambas y la oferta sin mezclar esos datos con afirmaciones personales.
-- **Descripción:** El expediente conserva cliente, oferta, ruta R00/R01 y objetivo comercial. No crea ni confirma datos adicionales sobre el cliente.
+- **Descripción:** El expediente conserva cliente, país, oferta, ruta R00/R01 y objetivo comercial. No crea ni confirma datos adicionales sobre el cliente.
 - **Criterios de aceptación:**
-  - Cuando se crea un expediente, el sistema debe registrar el cliente objetivo, la oferta FRP/PRFV, la ruta R00 «Conocer la organización» y el objetivo sin inferir datos no documentados.
+  - Cuando se crea un expediente, el sistema debe exigir cliente, país, oferta y objetivo; permitir seleccionar R00 «Conocer la organización» o R01 «Conseguir mi primera cotización» sin inferir datos no documentados. Los hitos de ambas rutas se evalúan independientemente.
   - Cuando se consulta el expediente, el sistema debe distinguir los datos de ficha de las afirmaciones respaldadas por fuente.
 
 ### R-10
