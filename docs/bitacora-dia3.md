@@ -390,9 +390,17 @@ COMMIT;
 
 ## C. ESTADO DE TAREAS
 
-`tasks.md` mantiene todas sus casillas sin marcar. La clasificación siguiente informa de entregables y evidencias observadas; no modifica ni marca automáticamente ese archivo.
+El `tasks.md` actual contiene 46 tareas. Solo T-038 y T-045 están marcadas `[x]`; T-041 y T-043 permanecen sin marcar. T-038 corresponde a la plantilla de configuración sin credenciales y a las reglas de exclusión verificadas; T-045 corresponde a esta bitácora, que contiene los cinco bloques solicitados. La presencia de archivos o resultados reportados no basta para completar las demás tareas.
 
-El historial Git consultado contiene los commits `4738e2d` (especificación y diseño del Día 2) y `02a7a99` (correcciones de coherencia documental). No hay un commit del Día 3 en ese historial: los cambios de aplicación y base observados estaban en el árbol de trabajo, con `app/` y `database/` sin seguimiento. Esta bitácora no atribuye esos cambios a un commit ni modifica el historial.
+El historial Git consultado con `git log` muestra:
+
+| Commit | Fecha registrada | Mensaje |
+|---|---|---|
+| `60459db` | 2026-12-06 18:10:36 -05:00 | Implementa PREVERIX Día 3 con base de datos y aplicación P1-P4 |
+| `02a7a99` | 2026-12-05 20:51:22 -05:00 | Corrige inconsistencias y mejora la trazabilidad del diseño PREVERIX |
+| `4738e2d` | 2026-12-05 20:38:23 -05:00 | Día 2: Especificación y diseño del PMV PREVERIX |
+
+El commit `60459db` incluye los archivos de aplicación y los SQL principales. Su existencia acredita que esos archivos se incorporaron al historial, pero no sustituye pruebas funcionales ni consultas a la base. `docs/validacion.md` es una revisión con corte al 5 de diciembre, anterior a ese commit; sus afirmaciones de estado se deben leer con esa fecha de corte y no como el estado actual.
 
 `docs/validacion.md` se identifica como revisión documental y advierte que no acredita implementación ni pruebas funcionales. Por ello, sus matrices se utilizan como trazabilidad estática, no como evidencia de ejecución de V1–V5.
 
@@ -400,12 +408,14 @@ El historial Git consultado contiene los commits `4738e2d` (especificación y di
 
 | Tareas | Evidencia | Estado que corresponde informar |
 |---|---|---|
-| T-001, T-002, T-038 | Se preparó el entorno local y existe la estructura de `app/`; hay configuración de ejemplo y exclusión local de la configuración real. El entorno informado es PHP 8.2.12 y MariaDB 10.4.32. | Implementadas; la verificación total de restricciones del servidor no se infiere solo por la existencia del esquema. |
-| T-005 a T-010 y T-039 | `schema.sql` define nueve entidades principales y tres tablas auxiliares, claves, estados, restricciones, triggers y `registrar_version_afirmacion`. El historial de trabajo informa que el esquema quedó instalado. | Esquema implementado; las pruebas exhaustivas de cada invariante, permisos y rollback no están acreditadas por esta bitácora. |
-| T-011, T-014 a T-016 y T-042 | Hay módulos PHP para P1, P2, P3 y P4. P1 valida los campos de ficha; P2 consulta cargos, personas, vínculos y afirmaciones; P3 presenta fuentes e historial; P4 registra fuentes y usa el procedimiento para afirmaciones. | Pantallas implementadas. La existencia de código no demuestra por sí sola que todas las pruebas de aceptación estén cerradas. |
-| T-012, T-013 y T-040 | `seed.sql` contiene fuentes reales y simuladas, afirmaciones y asociaciones; P4 incluye formulario para fuentes, validación de afirmaciones y correcciones. El conteo estático del archivo es 31 llamadas al procedimiento: 15 con evidencia de fuentes reales y 16 demostrativas; equivalen a 30 afirmaciones lógicas porque una tiene dos versiones. | Entregables presentes; el conteo es estático y no implica una importación nueva ni una consulta a la base durante esta revisión. |
-| T-044 | `README.md` contiene instrucciones de configuración local y apertura de la aplicación. | README actualizado; no se da por demostrada una instalación limpia reproducible desde cero. |
-| T-045 | Esta bitácora incorpora los cinco bloques y distingue las evidencias disponibles. | Entregable creado y revisado; T-045 queda marcado en `tasks.md`. |
+| T-001, T-002 | El entorno y la estructura del proyecto están descritos y los archivos correspondientes existen. | Permanecen sin marcar: no se acredita aquí el cumplimiento de todos los criterios de aceptación. |
+| T-038 | `app/config.example.php` no contiene credenciales; `app/config.php` está excluido y la plantilla, el D0 y los documentos Markdown no están excluidos por Git. | Completada y marcada en `tasks.md`; la evidencia es la inspección de archivos y reglas de exclusión. |
+| T-005 a T-010 y T-039 | `schema.sql` contiene nueve tablas de dominio, tres tablas técnicas auxiliares, claves, restricciones, cinco triggers y `registrar_version_afirmacion`. | Los objetos están presentes en el archivo; las tareas permanecen sin marcar porque esta bitácora no acredita pruebas completas de restricciones, permisos y rollback en la base. |
+| T-011, T-014 a T-016 y T-042 | Hay módulos PHP para P1, P2, P3 y P4. V2–V5 incluyen resultados funcionales reportados. | La implementación está presente, pero las tareas permanecen sin marcar porque no se acredita aquí el cumplimiento de todos sus criterios. |
+| T-012, T-013 y T-040 | P4 incluye formularios de fuentes y afirmaciones. El conteo estático de `seed.sql` es de 31 llamadas al procedimiento, 15 con fuentes reales y 16 demostrativas; equivalen a 30 afirmaciones lógicas porque una tiene dos versiones. | Entregables presentes; no se importó el seed ni se consultó la base durante esta revisión. Las tareas permanecen sin marcar. |
+| T-041 | La tarea requiere verificar directamente en la base los conteos y condiciones del seed. | Pendiente: no se ejecutó una consulta a la base para esta revisión y no se declara completada. |
+| T-044 | `README.md` describe la instalación y la configuración local. | Permanece sin marcar: no se verificó en esta revisión una instalación nueva completa siguiendo el README. |
+| T-045 | Esta bitácora contiene los cinco bloques y distingue pruebas reportadas, verificaciones estáticas y asuntos pendientes. | Completada y marcada en `tasks.md`. |
 
 ### Pruebas del Día 3 y alcance de su evidencia
 
@@ -433,7 +443,7 @@ La tabla distingue las pruebas funcionales ejecutadas y reportadas (incluida la 
 
 No se identifica ninguna tarea de `tasks.md` formalmente descartada. Las integraciones y pantallas de fases posteriores están aplazadas por el alcance del Día 3; no se registran como canceladas.
 
-Durante esta redacción no se ejecutaron sentencias contra la base del proyecto ni se importaron archivos. No se modificaron el D0, `schema.sql` ni `seed.sql`, y no se hizo commit ni push.
+Para esta revisión documental no se ejecutaron sentencias contra la base del proyecto ni se importaron archivos. No se modificaron el D0, `schema.sql` ni `seed.sql`. El historial Git citado corresponde al repositorio consultado; durante esta revisión no se creó un commit ni se hizo push.
 
 ## D. ENMIENDAS AL DISEÑO
 

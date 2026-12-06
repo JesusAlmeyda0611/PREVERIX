@@ -413,7 +413,7 @@ $executeAssertionProcedure = static function (PDO $connection, array $parameters
 
     $connection->exec('SET @preverix_p4_new_assertion_id = NULL');
     $call = $connection->prepare(
-        'CALL preverix_db.registrar_version_afirmacion(
+        'CALL registrar_version_afirmacion(
             ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
             @preverix_p4_new_assertion_id
         )'

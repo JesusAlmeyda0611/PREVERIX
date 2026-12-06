@@ -113,6 +113,19 @@ Para una instalación nueva, utiliza **únicamente** estos dos archivos y en est
 
 `seed.sql` carga los registros iniciales y llama al procedimiento para crear las afirmaciones y sus asociaciones. Se ejecuta **una sola vez y únicamente sobre tablas vacías**; no es idempotente.
 
+### Crear el usuario de conexión MariaDB
+
+Importa primero `schema.sql` y `seed.sql` con una cuenta administrativa. Después, en una sesión administrativa de MariaDB, crea una cuenta dedicada para PHP y asígnale el rol que ya define el esquema. El nombre `preverix_php` es un ejemplo local; puedes sustituirlo por otro. Reemplaza el marcador de contraseña antes de ejecutar la primera sentencia; no uses el marcador como contraseña ni guardes la clave en archivos del repositorio.
+
+```sql
+CREATE USER 'preverix_php'@'127.0.0.1'
+    IDENTIFIED BY '<CLAVE_GENERADA_LOCALMENTE>';
+GRANT 'preverix_app' TO 'preverix_php'@'127.0.0.1';
+SET DEFAULT ROLE 'preverix_app' FOR 'preverix_php'@'127.0.0.1';
+```
+
+El host `127.0.0.1` debe coincidir con el host usado por PDO en `app/config.example.php`. El rol concede los permisos de aplicación definidos en `schema.sql`; no otorgues permisos adicionales directamente a la cuenta PHP ni utilices la cuenta administrativa para la aplicación.
+
 Contenido previsto en el seed:
 
 | Registros | Cantidad |
@@ -144,7 +157,12 @@ if (-not (Test-Path .\app\config.php)) {
 }
 ```
 
-`app/config.php` carga la plantilla y lee las variables de entorno `PREVERIX_DB_USER` y `PREVERIX_DB_PASSWORD`. Define ambas variables en el entorno de Windows accesible al proceso de Apache usando el usuario de base de datos local al que se asignó el rol `preverix_app`; `PREVERIX_DB_PASSWORD` debe ser la contraseña de esa cuenta. `app/config/database.php`, requerido por los cuatro módulos, valida esos parámetros, arma el DSN `mysql:` y crea el objeto PDO. No escribas credenciales reales en `config.example.php`, README, Git ni capturas públicas. Después de cambiar las variables o la configuración, detén e inicia Apache desde el panel de XAMPP para que el proceso recargue el entorno.
+`app/config.php` carga la plantilla y lee las variables de entorno `PREVERIX_DB_USER` y `PREVERIX_DB_PASSWORD`. En Windows 11, configúralas desde **Variables de entorno** para el mismo usuario de Windows que inicia XAMPP:
+
+- `PREVERIX_DB_USER`: el nombre de la cuenta MariaDB creada arriba (por ejemplo, `preverix_php`).
+- `PREVERIX_DB_PASSWORD`: la contraseña que asignaste localmente a esa cuenta.
+
+No escribas la contraseña en `config.example.php`, README, Git ni capturas públicas. Después de guardar las variables, cierra y vuelve a abrir el panel de XAMPP y reinicia Apache para que el proceso herede el entorno actualizado. `app/config/database.php`, requerido por los cuatro módulos, valida esos parámetros, arma el DSN `mysql:` y crea el objeto PDO.
 
 El `app/config.php` actual tiene una alternativa local a `root` con contraseña vacía si no se definen las variables. No es una configuración recomendada para producción. En producción no utilices `root` sin contraseña; emplea una cuenta dedicada con los permisos mínimos necesarios y protege sus credenciales.
 
