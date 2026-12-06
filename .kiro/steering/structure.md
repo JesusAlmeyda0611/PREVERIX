@@ -1,0 +1,145 @@
+# Estructura y convenciones
+
+## Organización de carpetas
+
+```text
+preverix-equipoN/
+├─ README.md
+├─ .gitignore
+├─ .kiro/
+│  ├─ steering/
+│  │  ├─ product.md
+│  │  ├─ tech.md
+│  │  ├─ structure.md
+│  │  └─ reglas-preverix.md
+│  └─ specs/preverix-pmv/
+│     ├─ requirements.md
+│     ├─ design.md
+│     └─ tasks.md
+└─ docs/
+   ├─ D0.pdf
+   ├─ validacion.md
+   └─ adr/
+      ├─ ADR-001-(tema).md
+      └─ ADR-002-(tema).md
+```
+
+- `.kiro/steering/`: reglas persistentes de producto, tecnología y estructura.
+- `.kiro/specs/preverix-pmv/`: requisitos, diseño y tareas del PMV.
+- `docs/`: documentación técnica y de validación.
+- `docs/adr/`: registros de decisiones arquitectónicas.
+- `README.md`: descripción general del proyecto.
+- `D0.pdf`: documento base corregido del Día 1.
+- `validacion.md`: trazabilidad, correcciones a Kiro y registro de uso de IA.
+- `.gitignore`: debe excluir `.env` y otros secretos; el repositorio no contiene claves de API.
+
+Los archivos de implementación no se crearán hasta una instrucción posterior. Esta estructura no introduce componentes ni funcionalidades fuera del PMV.
+
+## Convenciones de nombres de archivos
+
+- Usar nombres descriptivos en minúsculas.
+- Separar palabras con guiones medios.
+- Conservar nombres existentes sin renombrarlos.
+- Usar prefijo `ADR-nnn-` para decisiones arquitectónicas.
+- Usar Markdown (`.md`) para especificaciones y documentación.
+- Usar nombres de entidad en singular dentro del modelo conceptual.
+
+Ejemplos:
+
+- `organizacion.md`
+- `ADR-003-nombre-decision.md`
+- `validacion.md`
+
+## Convenciones del modelo de datos
+
+Las nueve entidades obligatorias se representan con las siguientes tablas:
+
+| Entidad | Tabla | Clave primaria sugerida | Relación principal |
+|---|---|---|---|
+| Organización | `organizaciones` | `organizacion_id` | Conserva razón social, nombre comercial, alias oficial y dominio oficial. |
+| Cargo | `cargos` | `cargo_id` | Conserva título original, idioma, traducción, familia funcional y nivel. |
+| Persona | `personas` | `persona_id` | Se vincula mediante vínculos; no tiene campo textual cargo. |
+| Vínculo | `vinculos` | `vinculo_id` | Relaciona persona, organización y cargo opcional con fechas opcionales. |
+| Fuente | `fuentes` | `fuente_id` | Guarda enlace o documento, autor, sección y fechas. |
+| Afirmación | `afirmaciones` | `afirmacion_id` | Guarda sujeto, atributo, valor, fuente, estados, versión e histórico. |
+| Expediente | `expedientes` | `expediente_id` | Conserva cliente, oferta, ruta, objetivo y decisiones del D0. |
+| Celda de matriz | `celdas_matriz` | `celda_matriz_id` | Registra familia, nivel, aplicabilidad, prioridad y estado de investigación. |
+| Acción | `acciones` | `accion_id` | Registra un paso R01 con responsable, fecha, canal y estado. |
+
+Estas tablas no representan componentes funcionales del PMV. Ficha de expediente, base de evidencias, directorio y mapa, extractor con IA, auditor y agente estratega son funcionalidades distintas de las entidades almacenadas.
+
+`afirmacion_fuente` (representada como `AFIRMACION_FUENTE` en el diagrama ER), `rechazos_afirmacion` e `historial_decisiones_expediente` son tablas técnicas auxiliares; no son entidades principales adicionales ni componentes del PMV. Registran, respectivamente, asociaciones de fuentes, fecha y motivo de rechazos, y cambios de profundidad, modo o formato del expediente.
+
+### Nombres de tablas
+
+- Singular conceptual; plural en la tabla.
+- Excepción técnica: la tabla de asociación usa el nombre compuesto singular `afirmacion_fuente`, representado en Mermaid como `AFIRMACION_FUENTE`.
+- Las tablas auxiliares `rechazos_afirmacion` e `historial_decisiones_expediente` conservan nombres plurales y no añaden entidades principales.
+- Solo letras minúsculas y guiones bajos.
+- Sin abreviaturas ambiguas.
+- Sin prefijos de tecnología.
+
+### Nombres de campos
+
+- Usar `snake_case` en minúsculas.
+- Preferir nombres completos y semánticos.
+- Usar sufijo de fecha para campos temporales, por ejemplo `fecha_consulta` y `fecha_dato`.
+- Evitar nombres genéricos como `dato`, `valor` o `estado` sin contexto.
+- Los identificadores serán explícitos y con el nombre de la entidad:
+
+```text
+organizacion_id
+cargo_id
+persona_id
+vinculo_id
+fuente_id
+afirmacion_id
+expediente_id
+celda_matriz_id
+accion_id
+```
+
+### Convenciones de identificadores
+
+- Cada tabla usará una clave primaria con sufijo `_id`.
+- `*_id` podrá ser una clave numérica o UUID, pero conservará el nombre singular de su entidad.
+- Toda clave foránea será la clave primaria de la entidad referenciada y tendrá el sufijo `_id`.
+- Toda persona simulada tendrá un identificador visible que comienza exactamente con `DEMO-`.
+- Los identificadores DEMO- serán excluyentes de datos personales reales y no deberán tener correo personal ni teléfono personal.
+- Los identificadores técnicos no reemplazan los nombres ni los títulos originales.
+- Las claves externas deberán apuntar al identificador de la entidad correspondiente y declarar el tipo de relación en el contexto.
+
+### Convenciones por entidad
+
+- **Organización:** deberá registrar razón social, nombre comercial, alias en español e inglés y dominio oficial. Los datos se documentarán con fuentes oficiales y públicas.
+- **Cargo:** deberá conservar `titulo_original`, `idioma_titulo`, `traduccion_titulo`, `familia_funcional` y `nivel`. Puede existir sin titular.
+- **Persona:** almacenará datos mínimos permitidos y un identificador. Una persona simulada tendrá identificador con prefijo `DEMO-`. Una persona real solo se registra si la propia organización publica su nombre en una fuente oficial pública, relacionada mediante `fuente_id`. No incluirá un campo textual `cargo`.
+- **Vínculo:** relacionará `persona_id`, `organizacion_id` y, opcionalmente, `cargo_id`. `fecha_inicio` y `fecha_fin` serán opcionales.
+- **Fuente:** deberá contener `enlace_o_documento`, `autor`, `seccion`, `origen_fuente`, `fecha_consulta` obligatoria y `fecha_dato` opcional.
+- **Afirmación:** deberá contener `sujeto`, `atributo`, `valor`, `fuente_id` obligatorio, estado de evidencia, estado de vigencia, `version` e indicador de histórico. Podrá referenciar `cargo_id` y `celda_matriz_id` opcionales.
+- **Expediente:** deberá conservar `cliente`, `oferta`, `ruta`, `objetivo`, `profundidad`, `modo` y `formato_reporte`. Las tres decisiones de profundidad, modo y formato procederán del D0.
+- **Celda de matriz:** deberá identificar `familia`, `nivel`, `aplicable`, `prioridad` y `estado_investigacion`. Familias y niveles representan la matriz de investigación, no cargos confirmados.
+- **Acción:** deberá representar el paso del plan R01 mediante `descripcion_paso`, `responsable`, `fecha`, `canal` y `estado`. El estado debe ser uno de: pendiente, en gestión, completado, bloqueado o no requerido.
+- **Asociación técnica afirmación-fuente:** la clave primaria compuesta evita duplicar la pareja de identificadores. Debe registrar resultado y motivo de revisión de independencia; la fuente principal de la afirmación también forma parte de sus asociaciones.
+- **Registro técnico de rechazos:** conservará fecha y motivo sin almacenar como afirmación el contenido rechazado ni datos personales innecesarios.
+
+## Convenciones de versiones
+
+Una corrección se representa como una nueva versión. La versión anterior conserva el contenido, fuente, estado de evidencia y fechas originales; su estado de vigencia pasa a `Histórico` y su indicador histórico cambia a verdadero.
+
+Los campos obligatorios mínimos del historial son:
+
+- identificador de entidad afectada
+- número o identificador de versión
+- fecha de creación
+- motivo de corrección
+- fuente o evidencia que sustenta la nueva versión
+
+Las tablas versionadas deberán usar una clave primaria de versión independiente o una combinación estable entre entidad, versión y fecha. Una corrección no eliminará ni actualizará en sitio el contenido confirmado de la versión anterior.
+
+## Convenciones documentales
+
+- Redactar toda documentación en español técnico y académico.
+- Mantener términos técnicos definidos con la misma denominación en todos los documentos.
+- Separar hechos registrados, inferencias y datos simulados.
+- Referenciar fuentes y fechas sin atribuir datos no confirmados.

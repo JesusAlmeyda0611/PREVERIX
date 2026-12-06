@@ -1,0 +1,64 @@
+# Secretos y variables de entorno
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.token
+*.secret
+*.secrets
+*.credential
+*.credentials
+*_credentials.*
+*_secret.*
+*_secrets.*
+secrets/
+credentials/
+
+# Configuración local sensible
+*.local
+*.local.*
+config.local.*
+local.settings.*
+.ssh/
+.aws/credentials
+
+# Entornos y cachés de Python
+.venv/
+venv/
+env/
+ENV/
+virtualenv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Temporales, respaldos y archivos de editor
+*.tmp
+*.temp
+*.swp
+*.swo
+*.bak
+*.orig
+*~
+~$*
+.cache/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Documentos originales del reto (no incluir en el repositorio público)
+/docs/*.docx
+/docs/*.DOCX
+/docs/**/*.docx
+/docs/**/*.DOCX
+
+# No excluir .kiro, documentos Markdown ni docs/D0.pdf.
