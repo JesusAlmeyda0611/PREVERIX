@@ -3,7 +3,7 @@
 ## Organización de carpetas
 
 ```text
-preverix-equipoN/
+preverix-AlmeydaChico/
 ├─ README.md
 ├─ .gitignore
 ├─ .kiro/
@@ -20,8 +20,8 @@ preverix-equipoN/
    ├─ D0.pdf
    ├─ validacion.md
    └─ adr/
-      ├─ ADR-001-(tema).md
-      └─ ADR-002-(tema).md
+      ├─ ADR-001-validacion-fuentes.md
+      └─ ADR-002-historial-versiones.md
 ```
 
 - `.kiro/steering/`: reglas persistentes de producto, tecnología y estructura.
@@ -30,7 +30,7 @@ preverix-equipoN/
 - `docs/adr/`: registros de decisiones arquitectónicas.
 - `README.md`: descripción general del proyecto.
 - `D0.pdf`: documento base corregido del Día 1.
-- `validacion.md`: trazabilidad, correcciones a Kiro y registro de uso de IA.
+- `validacion.md`: trazabilidad, correcciones a GitHub Copilot y registro de uso de IA.
 - `.gitignore`: debe excluir `.env` y otros secretos; el repositorio no contiene claves de API.
 
 Los archivos de implementación no se crearán hasta una instrucción posterior. Esta estructura no introduce componentes ni funcionalidades fuera del PMV.
@@ -47,7 +47,8 @@ Los archivos de implementación no se crearán hasta una instrucción posterior.
 Ejemplos:
 
 - `organizacion.md`
-- `ADR-003-nombre-decision.md`
+- `ADR-001-validacion-fuentes.md`
+- `ADR-002-historial-versiones.md`
 - `validacion.md`
 
 ## Convenciones del modelo de datos
@@ -116,7 +117,7 @@ accion_id
 - **Persona:** almacenará datos mínimos permitidos y un identificador. Una persona simulada tendrá identificador con prefijo `DEMO-`. Una persona real solo se registra si la propia organización publica su nombre en una fuente oficial pública, relacionada mediante `fuente_id`. No incluirá un campo textual `cargo`.
 - **Vínculo:** relacionará `persona_id`, `organizacion_id` y, opcionalmente, `cargo_id`. `fecha_inicio` y `fecha_fin` serán opcionales.
 - **Fuente:** deberá contener `enlace_o_documento`, `autor`, `seccion`, `origen_fuente`, `fecha_consulta` obligatoria y `fecha_dato` opcional.
-- **Afirmación:** deberá contener `sujeto`, `atributo`, `valor`, `fuente_id` obligatorio, estado de evidencia, estado de vigencia, `version` e indicador de histórico. Podrá referenciar `cargo_id` y `celda_matriz_id` opcionales.
+- **Afirmación:** deberá contener `sujeto`, `atributo`, `valor`, `fuente_id` obligatorio, estado de evidencia, estado de vigencia, `version`, `fecha_creacion` e indicador de histórico. `motivo_correccion` será obligatorio en cada versión corregida y nulo únicamente en la primera versión. Podrá referenciar `cargo_id`, `celda_matriz_id` y `expediente_id` opcionales.
 - **Expediente:** deberá conservar `cliente`, `oferta`, `ruta`, `objetivo`, `profundidad`, `modo` y `formato_reporte`. Las tres decisiones de profundidad, modo y formato procederán del D0.
 - **Celda de matriz:** deberá identificar `familia`, `nivel`, `aplicable`, `prioridad` y `estado_investigacion`. Familias y niveles representan la matriz de investigación, no cargos confirmados.
 - **Acción:** deberá representar el paso del plan R01 mediante `descripcion_paso`, `responsable`, `fecha`, `canal` y `estado`. El estado debe ser uno de: pendiente, en gestión, completado, bloqueado o no requerido.
@@ -127,15 +128,15 @@ accion_id
 
 Una corrección se representa como una nueva versión. La versión anterior conserva el contenido, fuente, estado de evidencia y fechas originales; su estado de vigencia pasa a `Histórico` y su indicador histórico cambia a verdadero.
 
-Los campos obligatorios mínimos del historial son:
+Cada fila de versión conservará:
 
 - identificador de entidad afectada
 - número o identificador de versión
-- fecha de creación
-- motivo de corrección
+- `fecha_creacion` obligatoria, registrada al crear la fila y no modificada después
+- `motivo_correccion`, obligatorio y no vacío para cada corrección; nulo solo en la primera versión
 - fuente o evidencia que sustenta la nueva versión
 
-Las tablas versionadas deberán usar una clave primaria de versión independiente o una combinación estable entre entidad, versión y fecha. Una corrección no eliminará ni actualizará en sitio el contenido confirmado de la versión anterior.
+La fila nueva registra el motivo que explica su corrección; la versión anterior conserva sus propios valores y fechas. Las tablas versionadas deberán usar una clave primaria de versión independiente o una combinación estable entre entidad, versión y fecha. Una corrección no eliminará ni actualizará en sitio el contenido confirmado de la versión anterior.
 
 ## Convenciones documentales
 

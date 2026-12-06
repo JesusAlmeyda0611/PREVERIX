@@ -155,7 +155,8 @@ Los tres estados de vigencia son: Vigente con evidencia, Vigencia pendiente e Hi
 - **Descripción:** Cada corrección crea una nueva versión y conserva la versión anterior sin sobrescribirla. La versión anterior conserva su contenido, fuente, estado de evidencia y fechas originales; su estado de vigencia cambia a Histórico.
 - **Criterios de aceptación:**
   - Cuando se corrige una afirmación, el sistema debe crear una nueva versión y conservar en la anterior su contenido, fuente, estado de evidencia y fechas originales; solo debe cambiar su estado de vigencia a Histórico y marcar `es_historico` como verdadero.
-  - Cuando se consulta el historial, el sistema debe mostrar las versiones enlazadas, marcar la anterior como Histórico y mostrar la nueva versión con su estado vigente o pendiente.
+  - Cada versión debe conservar `fecha_creacion`; cada corrección debe registrar un `motivo_correccion` no vacío en la nueva versión. El motivo será nulo solo para la versión inicial.
+  - Cuando se consulta el historial, el sistema debe mostrar las versiones enlazadas, su fecha de creación y el motivo de cada corrección, marcar la anterior como Histórico y mostrar la nueva versión con su estado vigente o pendiente.
   - Cuando se intenta crear una segunda versión activa para la misma afirmación, el sistema debe rechazar la operación y conservar la versión activa existente.
 
 ### R-13
@@ -177,6 +178,7 @@ Los tres estados de vigencia son: Vigente con evidencia, Vigencia pendiente e Hi
 - **Criterios de aceptación:**
   - Cuando se solicita un plan R01, el sistema debe devolver pasos con cargo candidato, canal, pertinencia comercial, estado de evidencia, estado de vigencia y fuente, como campos separados.
   - Cuando no existe una RFQ oficial registrada, el sistema debe seguir mostrando R01 como no alcanzado y no declarar venta ni cotización.
+  - Cuando se declara una RFQ oficial, el sistema debe exigir una afirmación con fuente oficial que respalde específicamente su recepción y esté vinculada al expediente correspondiente; R00 y R01 se evalúan de manera independiente.
 
 ### R-15
 
@@ -219,6 +221,7 @@ Los tres estados de vigencia son: Vigente con evidencia, Vigencia pendiente e Hi
   - Cuando se registra un cargo o canal pertinente con evidencia, el sistema debe permitir marcar R00 como alcanzado y conservar la fuente que lo acredita.
   - Cuando no existe una RFQ oficial registrada, el sistema debe mantener R01 como no alcanzado incluso si R00 ya fue alcanzado.
   - Cuando se registra una RFQ oficial, el sistema debe marcar R01 como alcanzado y enlazar la fuente oficial.
+  - La evidencia de RFQ debe quedar registrada mediante una fuente y una afirmación vinculada al expediente; sin esa relación respaldada, R01 permanece no alcanzado.
 
 ## Matriz de cobertura de invariantes
 

@@ -29,12 +29,14 @@ Se adopta el versionado mediante filas relacionadas de la entidad Afirmación:
 9. Consultar el historial muestra la cadena completa en orden de versión.
 10. La inserción de la nueva versión y la actualización de la versión anterior se ejecutan dentro de una transacción MySQL. Si cualquiera de las operaciones falla, la transacción se revierte y ninguna de las dos modificaciones persiste.
 11. La operación serializa las correcciones de una misma cadena mediante el bloqueo transaccional de la versión activa y comprueba que exista una sola versión activa antes de continuar. Se considera activa una versión que no está en vigencia `Histórico` y tiene `es_historico = false`. Si otra corrección ya avanzó la cadena, la nueva operación se rechaza y debe reintentarse sobre la versión vigente.
+12. Cada fila conserva `fecha_creacion` obligatoria, de tipo `DATETIME`, asignada por PHP al crearla y no modificada después.
+13. `motivo_correccion` se registra en la nueva versión corregida y debe ser no vacío; solo la primera versión, que no corrige otra, puede tener este campo nulo.
 
 El versionado no elimina ni sustituye la fila anterior en sitio.
 
 ## Justificación técnica
 
-Una clave foránea opcional `afirmacion_anterior_id` representa explícitamente la relación entre versiones y permite una consulta histórica estructurada. Mantener una fila por versión conserva datos completos y evita reconstruir el estado anterior desde campos auxiliares.
+Una clave foránea opcional `afirmacion_anterior_id` representa explícitamente la relación entre versiones y permite una consulta histórica estructurada. Mantener una fila por versión conserva datos completos y evita reconstruir el estado anterior desde campos auxiliares. `fecha_creacion` permite ordenar y fechar cada registro sin alterar versiones previas; `motivo_correccion` explica el cambio en la fila nueva, en vez de sobrescribir el motivo de la versión anterior.
 
 La transición debe ser atómica: bloquear la versión activa, crear la nueva versión y marcar la anterior como histórica son una sola operación lógica dentro de una transacción MySQL. La validación de versión previa, número mayor, unicidad de versión activa y ausencia de ciclos evita cadenas inconsistentes y bifurcadas.
 
@@ -66,7 +68,7 @@ Esta decisión satisface INV-6 y permite auditar el origen de cada corrección s
 
 - Las correcciones son reversibles en el sentido de consulta histórica.
 - La versión anterior permanece disponible con su contenido, fuente, estado de evidencia y fechas originales; su vigencia cambia a `Histórico`.
-- El motivo y la trazabilidad de la corrección pueden registrarse en la nueva versión.
+- La fecha de creación de cada versión permanece inmutable y cada corrección conserva su motivo en la nueva fila.
 - El sistema puede mostrar qué afirmación reemplazó a otra.
 - Los informes pueden distinguir la versión vigente o pendiente de las versiones históricas.
 - La transacción evita persistir solo la mitad de una corrección.
@@ -102,6 +104,8 @@ R-10 trata de las decisiones del expediente y R-16 del registro de acciones. Nin
 - Tabla `afirmaciones`.
 - Campo `afirmacion_anterior_id`, clave foránea opcional hacia `afirmaciones`.
 - Campo `version`.
+- Campo `fecha_creacion`, `DATETIME` obligatorio e inmutable.
+- Campo `motivo_correccion`, requerido y no vacío para versiones corregidas; nulo solo para la primera versión.
 - Campo `es_historico`.
 - Estado de vigencia `Histórico`.
 - Validación de correcciones en la aplicación PHP.
@@ -125,6 +129,7 @@ T-005, T-006 y T-011 se relacionan con el historial de configuración del expedi
 
 - Una corrección crea una fila nueva con un identificador distinto e incrementa `version`.
 - La fila anterior conserva su contenido, fuente, estado de evidencia y fechas originales.
+- `fecha_creacion` se registra en cada fila y no se modifica; la nueva fila de corrección contiene un `motivo_correccion` no vacío. La primera versión tiene ese campo nulo.
 - La fila anterior cambia únicamente su vigencia a `Histórico` y recibe `es_historico = true`.
 - `afirmacion_anterior_id` apunta únicamente a una versión anterior válida.
 - La primera versión tiene `afirmacion_anterior_id = NULL`.
@@ -133,4 +138,5 @@ T-005, T-006 y T-011 se relacionan con el historial de configuración del expedi
 - La transacción bloquea la versión activa y rechaza una corrección concurrente basada en una versión que ya dejó de ser activa.
 - Si falla cualquiera de las dos operaciones, ninguna modificación persiste.
 - La consulta de historial muestra todas las versiones relacionadas sin sobrescribir ninguna.
+- La consulta muestra la fecha de creación de cada versión y el motivo registrado para cada corrección.
 - Una prueba negativa solo sería aprobada si los intentos de ciclo, autorreferencia o doble versión activa fueran rechazados; este ADR no afirma que las pruebas ya se hayan ejecutado.

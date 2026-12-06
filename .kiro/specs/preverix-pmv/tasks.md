@@ -51,8 +51,8 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-005
 
 - **Nombre:** Crear las nueve tablas principales.
-- **Descripción:** Crear las nueve entidades principales y las tablas técnicas auxiliares `afirmacion_fuente`, `rechazos_afirmacion` e `historial_decisiones_expediente`, representadas como relaciones técnicas en el diagrama ER. No añaden entidades de dominio ni componentes funcionales.
-- **Requisitos relacionados:** R-01, R-02, R-05, R-06, R-07, R-08, R-09, R-10, R-16.
+- **Descripción:** Crear las nueve entidades principales y las tablas técnicas auxiliares `afirmacion_fuente`, `rechazos_afirmacion` e `historial_decisiones_expediente`, representadas como relaciones técnicas en el diagrama ER. Incluir `AFIRMACION.expediente_id` opcional para vincular al expediente la evidencia de una RFQ oficial. No se añaden entidades de dominio ni componentes funcionales.
+- **Requisitos relacionados:** R-01, R-02, R-05, R-06, R-07, R-08, R-09, R-10, R-14, R-16, R-18.
 - **Invariantes relacionados:** INV-1, INV-2, INV-3, INV-4, INV-8.
 - **Dependencias:** T-001.
 - **Criterio de finalización verificable:** Las nueve entidades principales y las tres tablas técnicas existen en MySQL; las técnicas se identifican como auxiliares y no se fusionan cargo, persona ni vínculo.
@@ -60,11 +60,11 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-006
 
 - **Nombre:** Configurar claves primarias y foráneas.
-- **Descripción:** Aplicar claves primarias y foráneas en las nueve entidades principales y tablas técnicas auxiliares, incluida clave compuesta para `afirmacion_fuente` y la referencia de `historial_decisiones_expediente` a `expedientes`.
-- **Requisitos relacionados:** R-01, R-02, R-05, R-06, R-08, R-16.
+- **Descripción:** Aplicar claves primarias y foráneas en las nueve entidades principales y tablas técnicas auxiliares, incluida clave compuesta para `afirmacion_fuente`, la referencia de `historial_decisiones_expediente` a `expedientes` y la referencia opcional de `afirmaciones.expediente_id` a `expedientes`.
+- **Requisitos relacionados:** R-01, R-02, R-05, R-06, R-08, R-14, R-16, R-18.
 - **Invariantes relacionados:** INV-1, INV-3, INV-4.
 - **Dependencias:** T-005.
-- **Criterio de finalización verificable:** Las claves foráneas requeridas existen; `afirmaciones.fuente_id` y `vinculos.fuente_id` son obligatorias; la clave compuesta de `afirmacion_fuente` rechaza una asociación duplicada y cada vínculo puede referenciar cargo o dejarlo nulo.
+- **Criterio de finalización verificable:** Las claves foráneas requeridas existen; `afirmaciones.fuente_id` y `vinculos.fuente_id` son obligatorias; `afirmaciones.expediente_id` es una clave foránea opcional a `expedientes`; la clave compuesta de `afirmacion_fuente` rechaza una asociación duplicada y cada vínculo puede referenciar cargo o dejarlo nulo. La validación condicional para evidencia de RFQ se verifica en T-013.
 
 - [ ] T-007
 
@@ -87,11 +87,11 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-009
 
 - **Nombre:** Implementar versionado histórico de afirmaciones.
-- **Descripción:** Crear nuevas versiones mediante `afirmacion_anterior_id` dentro de una transacción MySQL que bloquee y valide la versión activa, inserte la nueva fila y cambie la vigencia de la anterior a Histórico.
+- **Descripción:** Crear nuevas versiones mediante `afirmacion_anterior_id` dentro de una transacción MySQL que bloquee y valide la versión activa; registrar `fecha_creacion` inmutable en cada versión y `motivo_correccion` no vacío en cada corrección (nulo solo en la versión inicial).
 - **Requisitos relacionados:** R-12.
 - **Invariantes relacionados:** INV-6.
 - **Dependencias:** T-005, T-006, T-007.
-- **Criterio de finalización verificable:** La versión anterior conserva contenido, fuente, estado de evidencia y fechas; solo cambia su vigencia a Histórico y `es_historico` a verdadero. Una transacción fallida revierte ambas escrituras, y las correcciones concurrentes no producen dos versiones activas ni ciclos.
+- **Criterio de finalización verificable:** Cada versión conserva `fecha_creacion` y el historial muestra el `motivo_correccion` de cada corrección; la versión anterior conserva contenido, fuente, estado de evidencia y fechas, y solo cambia su vigencia a Histórico y `es_historico` a verdadero. Una transacción fallida revierte todas las escrituras, y las correcciones concurrentes no producen dos versiones activas ni ciclos.
 
 - [ ] T-010
 
@@ -125,11 +125,11 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-013
 
 - **Nombre:** Implementar la creación y consulta de afirmaciones.
-- **Descripción:** Crear y consultar afirmaciones y sus asociaciones de fuentes de apoyo. Validar que la fuente oficial respalde el sujeto, atributo y valor para Confirmado por el cliente; comprobar orígenes distintos e independencia antes de Corroborado por fuentes independientes; y registrar en `rechazos_afirmacion` el motivo de intentos sin fuente sin guardar el contenido rechazado como afirmación.
-- **Requisitos relacionados:** R-01, R-04, R-05, R-11, R-12.
+- **Descripción:** Crear y consultar afirmaciones y sus asociaciones de fuentes de apoyo. Validar que la fuente oficial respalde el sujeto, atributo y valor para Confirmado por el cliente; comprobar orígenes distintos e independencia antes de Corroborado por fuentes independientes; registrar en `rechazos_afirmacion` el motivo de intentos sin fuente sin guardar el contenido rechazado como afirmación; y vincular mediante `expediente_id` la afirmación que respalde una RFQ oficial, validando que su organización coincida con la del expediente.
+- **Requisitos relacionados:** R-01, R-04, R-05, R-11, R-12, R-14, R-18.
 - **Invariantes relacionados:** INV-1, INV-5, INV-6.
 - **Dependencias:** T-005, T-006, T-008, T-009, T-012.
-- **Criterio de finalización verificable:** Una afirmación sin fuente registra motivo de rechazo y no persiste; una afirmación confirmada tiene fuente oficial que respalda el atributo concreto; la asociación compuesta evita duplicados; dos publicaciones del mismo origen no cuentan como dos orígenes independientes.
+- **Criterio de finalización verificable:** Una afirmación sin fuente registra motivo de rechazo y no persiste; una afirmación confirmada tiene fuente oficial que respalda el atributo concreto; la asociación compuesta evita duplicados; dos publicaciones del mismo origen no cuentan como dos orígenes independientes; una afirmación de RFQ solo puede vincularse a un expediente y fuente que la respalden.
 
 - [ ] T-014
 
@@ -257,11 +257,11 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-027
 
 - **Nombre:** Implementar el contrato de entrada del agente estratega.
-- **Descripción:** Consultar expediente y directorio mediante el MCP y recibir R00/R01, estado de RFQ y datos respaldados. Permitir que no exista una RFQ oficial registrada y mantener R01 como No alcanzado; si se declara una RFQ, exigir una fuente que la respalde.
+- **Descripción:** Consultar expediente y directorio mediante el MCP y recibir R00/R01, estado de RFQ y datos respaldados. La evidencia de una RFQ se registra en `FUENTE` y `AFIRMACION`, con `fuente_id` y `expediente_id` vinculados; PHP verifica que la afirmación corresponda a la organización del expediente y que la fuente respalde específicamente la recepción de una RFQ oficial. Permitir que no exista una RFQ y mantener R01 como No alcanzado.
 - **Requisitos relacionados:** R-14, R-17, R-18.
 - **Invariantes relacionados:** INV-1, INV-5.
-- **Dependencias:** T-021, T-022, T-023.
-- **Criterio de finalización verificable:** El agente puede generar el plan R01 sin RFQ y mantiene R01 como No alcanzado; rechaza una RFQ declarada cuando no existe fuente asociada y nunca infiere una solicitud no registrada.
+- **Dependencias:** T-013, T-021, T-022, T-023.
+- **Criterio de finalización verificable:** El agente puede generar el plan R01 sin RFQ y mantiene R01 como No alcanzado; rechaza una RFQ declarada sin afirmación respaldada y vinculada al expediente, sin alterar la evaluación independiente de R00 ni inferir una solicitud no registrada.
 
 - [ ] T-028
 
@@ -275,11 +275,11 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-029
 
 - **Nombre:** Validar independientemente R00 y R01.
-- **Descripción:** Marcar R00 con cargo o canal pertinente respaldado y R01 solo con RFQ oficial registrada y respaldada por fuente.
+- **Descripción:** Marcar R00 con cargo o canal pertinente respaldado y R01 solo con una RFQ oficial cuya afirmación y fuente estén registradas y vinculadas al expediente.
 - **Requisitos relacionados:** R-14, R-18.
 - **Invariantes relacionados:** INV-1, INV-5.
 - **Dependencias:** T-027, T-028.
-- **Criterio de finalización verificable:** R00 puede alcanzarse sin R01; R01 permanece no alcanzado sin RFQ oficial; no se infieren cotizaciones o ventas.
+- **Criterio de finalización verificable:** R00 puede alcanzarse sin R01; R01 permanece no alcanzado sin afirmación de RFQ oficial respaldada y vinculada al expediente; no se infieren cotizaciones o ventas.
 
 - [ ] T-030
 
@@ -322,11 +322,11 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 - [ ] T-034
 
 - **Nombre:** Probar versionado e integridad histórica.
-- **Descripción:** En pruebas futuras, ejecutar correcciones sucesivas, simular fallos entre inserción y actualización, y probar correcciones concurrentes para comprobar atomicidad, historial, ausencia de ciclos y una sola versión activa.
+- **Descripción:** En pruebas futuras, ejecutar correcciones sucesivas, comprobar `fecha_creacion` y `motivo_correccion` de cada versión, simular fallos entre inserción y actualización, y probar correcciones concurrentes para comprobar atomicidad, historial, ausencia de ciclos y una sola versión activa.
 - **Requisitos relacionados:** R-12.
 - **Invariantes relacionados:** INV-6.
 - **Dependencias:** T-009, T-031.
-- **Criterio de finalización verificable:** La versión anterior conserva contenido, fuente, estado de evidencia y fechas, y solo cambia a vigencia Histórico. Una falla de cualquiera de las escrituras deja ambas modificaciones sin persistir; una corrección concurrente obsoleta, ciclo o segunda versión activa se rechaza.
+- **Criterio de finalización verificable:** Cada versión conserva su fecha de creación; cada versión corregida registra motivo no vacío y la inicial no lo requiere. La versión anterior conserva contenido, fuente, estado de evidencia y fechas, y solo cambia a vigencia Histórico. Una falla de cualquiera de las escrituras deja todas las modificaciones sin persistir; una corrección concurrente obsoleta, ciclo o segunda versión activa se rechaza.
 
 - [ ] T-035
 
@@ -372,11 +372,11 @@ Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, 
 | R-11 | T-008, T-013, T-015, T-036 |
 | R-12 | T-009, T-013, T-034 |
 | R-13 | T-024, T-025, T-026 |
-| R-14 | T-027, T-028, T-029 |
+| R-14 | T-005, T-006, T-013, T-027, T-028, T-029 |
 | R-15 | T-017, T-018, T-019, T-020, T-036 |
 | R-16 | T-024, T-028 |
 | R-17 | T-015, T-022, T-023, T-028 |
-| R-18 | T-022, T-027, T-029 |
+| R-18 | T-005, T-006, T-013, T-022, T-027, T-029 |
 
 ## Matriz de cobertura de invariantes
 

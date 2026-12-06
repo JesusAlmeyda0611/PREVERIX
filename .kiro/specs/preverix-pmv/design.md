@@ -4,7 +4,7 @@
 
 Este documento especifica la arquitectura, el modelo de datos, los contratos de IA, las interfaces y la trazabilidad del producto mínimo viable PREVERIX. El diseño desarrolla los 18 requisitos de [requirements.md](./requirements.md) y no introduce componentes ni tecnologías fuera del PMV.
 
-Las rutas previstas son R00 — Conocer la organización y R01 — Conseguir mi primera cotización. R00 se alcanza al identificar un cargo o canal pertinente con evidencia; R01 se alcanza al recibir una RFQ por vía oficial.
+Las rutas previstas son R00 — Conocer la organización y R01 — Conseguir mi primera cotización. R00 se alcanza al identificar un cargo o canal pertinente con evidencia; R01 se alcanza al recibir una RFQ por vía oficial. Son hitos independientes: alcanzar R00 no implica alcanzar R01 ni la ausencia de una RFQ impide preparar el plan R01.
 
 ## 2. Arquitectura C4
 
@@ -17,7 +17,7 @@ C4Context
     Person(comercial, "Usuario comercial", "Equipo del proveedor que registra evidencias y planifica R00 y R01")
     System(preverix, "PREVERIX", "Motor de inteligencia comercial B2B para gestionar expedientes, evidencias y acciones")
     System_Ext(gemini, "API de Gemini", "Servicio externo de extracción y apoyo estratégico con salida JSON")
-    System_Ext(n8n, "n8n", "Orquestador de flujos internos")
+    System_Ext(n8n, "n8n", "Servicio externo de orquestación de flujos autorizados")
 
     Rel(comercial, preverix, "Consulta, registra y valida")
     Rel(preverix, gemini, "Solicita propuestas JSON")
@@ -41,10 +41,10 @@ C4Container
         Container(db, "Base de datos", "MySQL", "Persiste las nueve entidades principales, relaciones técnicas, versiones y estados")
         Container(mcp, "Servidor MCP", "Python de solo lectura", "Consulta datos autorizados sin ejecutar escrituras")
         Container(ia, "Servicio de integración IA", "PHP y API de Gemini", "Solicita, valida y normaliza respuestas JSON")
-        Container(orquestador, "Flujo de n8n", "n8n", "Coordina tareas internas y llamados controlados")
     }
 
     System_Ext(gemini, "API de Gemini", "Generación asistida")
+    System_Ext(n8n, "n8n", "Servicio externo que orquesta flujos autorizados")
 
     Rel(comercial, web, "Usa", "HTTP")
     Rel(web, db, "Lee y escribe entidades controladas", "PHP/MySQL")
@@ -52,7 +52,7 @@ C4Container
     Rel(web, ia, "Solicita propuestas", "Código PHP")
     Rel(ia, gemini, "Envía texto fuente e instrucciones", "API JSON")
     Rel(web, mcp, "Consulta datos autorizados", "Protocolo MCP")
-    Rel(web, orquestador, "Inicia flujos definidos", "n8n")
+    Rel(web, n8n, "Inicia flujos autorizados y recibe resultados", "HTTP")
 ```
 
 ### 2.3 Responsabilidades y límites
@@ -63,9 +63,9 @@ C4Container
 | MySQL | Persistir entidades, relaciones, versiones, estados y evidencias | Validar por sí solo contenido enviado sin reglas de aplicación |
 | API Gemini | Proponer texto estructurado a partir de texto autorizado | Confirmar hechos o reemplazar fuentes |
 | Servidor MCP Python | Consultar únicamente datos aprobados para lecturas | Insertar, actualizar, eliminar o sobrescribir registros |
-| n8n | Coordinar flujos internos de revisión y consultas | Crear afirmaciones definitivas, enviar mensajes o operar fuera del PMV |
+| Servicio externo n8n | Coordinar flujos autorizados iniciados por la aplicación PHP | Conectarse directamente a MySQL, crear afirmaciones definitivas, enviar mensajes o operar fuera del PMV |
 
-Todas las escrituras pasan por la aplicación PHP. El MCP se conecta a MySQL con credenciales de solo lectura y permiso SELECT; no escribe en la base de datos. Las respuestas de Gemini se consideran propuestas hasta que un usuario las valide.
+Todas las escrituras pasan por la aplicación PHP. El MCP se conecta a MySQL con credenciales de solo lectura y permiso SELECT; no escribe en la base de datos. n8n queda fuera del límite de PREVERIX y no tiene conexión directa de escritura a MySQL. Las respuestas de Gemini se consideran propuestas hasta que un usuario las valide.
 
 ## 3. Modelo entidad-relación
 
@@ -83,6 +83,7 @@ erDiagram
 
     EXPEDIENTE ||--o{ CELDA_MATRIZ : "contiene"
     EXPEDIENTE ||--o{ ACCION : "registra"
+    EXPEDIENTE o|--o{ AFIRMACION : "vincula evidencia del expediente"
     EXPEDIENTE ||--o{ HISTORIAL_DECISION_EXPEDIENTE : "conserva cambios de configuración"
     CELDA_MATRIZ o|--o{ AFIRMACION : "clasifica afirmaciones"
 
@@ -135,6 +136,7 @@ erDiagram
     AFIRMACION {
         int afirmacion_id PK
         int organizacion_id FK
+        int expediente_id FK "opcional; obligatorio para evidencia de RFQ"
         int fuente_id FK "obligatoria"
         int afirmacion_anterior_id FK "opcional"
         int cargo_id FK "opcional"
@@ -145,6 +147,8 @@ erDiagram
         string estado_evidencia
         string estado_vigencia
         int version
+        datetime fecha_creacion
+        string motivo_correccion "obligatorio salvo versión inicial"
         boolean es_historico
     }
     AFIRMACION_FUENTE {
@@ -206,7 +210,7 @@ erDiagram
 - Persona: no incluye campo textual `cargo`. Una persona simulada usa identificador iniciado por `DEMO-` y nombre evidentemente ficticio. No contiene correo personal ni teléfono personal. Si una persona no es simulada, su nombre requiere una fuente oficial pública de la propia organización que lo publique; `fuente_id` es obligatorio para ese caso.
 - Vínculo: relaciona persona, organización y, opcionalmente, cargo. El cargo no forma parte de la identidad de la persona ni se convierte en atributo textual de ella. `fecha_inicio` y `fecha_fin` son opcionales.
 - Fuente: `fecha_consulta` es obligatoria. `fecha_dato` puede estar vacía y nunca se infiere si falta. `origen_fuente` registra la identidad editorial o institucional de origen utilizada para revisar independencia. Una fuente puede respaldar varias afirmaciones y vínculos.
-- Afirmación: exige `fuente_id`, sujeto, atributo, valor, estado de evidencia, estado de vigencia, versión e indicador histórico. `afirmacion_anterior_id`, `cargo_id` y `celda_matriz_id` son opcionales; cada clave opcional apunta a la entidad correspondiente.
+- Afirmación: exige `fuente_id`, sujeto, atributo, valor, estado de evidencia, estado de vigencia, versión, `fecha_creacion` e indicador histórico. `motivo_correccion` es obligatorio y no vacío en cada versión corregida; solo la primera versión puede tenerlo nulo. `afirmacion_anterior_id`, `cargo_id`, `celda_matriz_id` y `expediente_id` son opcionales; cada clave opcional apunta a la entidad correspondiente. En una afirmación vinculada al expediente, PHP comprueba que `AFIRMACION.organizacion_id` coincida con `EXPEDIENTE.organizacion_id`.
 - Asociación Afirmación-Fuente (`afirmacion_fuente`): la clave primaria compuesta (`afirmacion_id`, `fuente_id`) impide duplicar la misma asociación. Ambas columnas son claves foráneas obligatorias. La fuente principal de `afirmaciones.fuente_id` también debe aparecer en esta asociación; esta consistencia la valida PHP. `resultado_revision_independencia` admite únicamente `Independiente`, `Dependiente`, `No determinada` o `No aplica`; `motivo_revision_independencia` conserva la justificación. La aplicación no cuenta más de una publicación con el mismo `origen_fuente` como orígenes distintos.
 - Rechazo de afirmación: cada rechazo se registra en `rechazos_afirmacion` con fecha y motivo. Ese registro técnico es la única escritura permitida para documentar el rechazo; no se guarda como afirmación el contenido rechazado ni se modifican las entidades de dominio.
 - Corroboración: para asignar `Corroborado por fuentes independientes`, deben existir al menos dos orígenes distintos asociados a la misma afirmación, con el mismo sujeto, atributo y valor respaldados, y con revisión de independencia `Independiente` entre sí. El motivo de revisión identifica las fuentes comparadas y la base de la comprobación; no se presume independencia a partir de publicaciones distintas. Una republicación del mismo origen se marca `Dependiente` y no cuenta como origen independiente.
@@ -220,11 +224,17 @@ erDiagram
 
 ### 3.1.1 Relación entre versiones
 
-La primera versión de una afirmación tiene `afirmacion_anterior_id = NULL`. Una corrección crea un registro nuevo con un `afirmacion_id` distinto, incrementa `version`, establece `afirmacion_anterior_id` para apuntar exclusivamente a la versión anterior y actualiza la anterior a `es_historico = true` y vigencia `Histórico`. Se considera activa toda versión cuyo estado de vigencia no sea `Histórico` y cuyo indicador `es_historico` sea falso. El contenido, fuente, estado de evidencia y fechas de la versión anterior se conservan.
+La primera versión de una afirmación tiene `afirmacion_anterior_id = NULL` y `motivo_correccion = NULL`. Cada fila registra una `fecha_creacion` obligatoria de tipo `DATETIME`, asignada por PHP al crearla y no modificada después. Una corrección crea un registro nuevo con un `afirmacion_id` distinto, incrementa `version`, registra en `motivo_correccion` una explicación no vacía, establece `afirmacion_anterior_id` para apuntar exclusivamente a la versión anterior y actualiza la anterior a `es_historico = true` y vigencia `Histórico`. Se considera activa toda versión cuyo estado de vigencia no sea `Histórico` y cuyo indicador `es_historico` sea falso. El contenido, fuente, estado de evidencia y fechas —incluida `fecha_creacion`— de la versión anterior se conservan.
 
-La aplicación inicia una transacción MySQL y bloquea la versión activa de la cadena para actualización (por ejemplo, con `SELECT ... FOR UPDATE`). Dentro de esa transacción comprueba que la versión bloqueada siga activa y sea la única versión activa, valida que el registro anterior exista, pertenezca a la misma afirmación y tenga un número menor, inserta la nueva versión y marca la anterior como histórica. La operación se confirma solo si todas las escrituras terminan correctamente; ante cualquier error se revierte íntegramente. No se permite autorreferencia ni ciclos. El bloqueo serializa correcciones concurrentes; una operación que ya no parte de la versión activa se rechaza.
+La aplicación inicia una transacción MySQL y bloquea la versión activa de la cadena para actualización (por ejemplo, con `SELECT ... FOR UPDATE`). Dentro de esa transacción comprueba que la versión bloqueada siga activa y sea la única versión activa, valida que el registro anterior exista, pertenezca a la misma afirmación y tenga un número menor, inserta la nueva versión con su `fecha_creacion` y `motivo_correccion`, y marca la anterior como histórica. La operación se confirma solo si todas las escrituras terminan correctamente; ante cualquier error se revierte íntegramente. No se permite autorreferencia ni ciclos. El bloqueo serializa correcciones concurrentes; una operación que ya no parte de la versión activa se rechaza.
 
 El historial de configuración del expediente es distinto: al cambiar profundidad, modo o formato, la aplicación registra valor anterior y nuevo en `historial_decisiones_expediente` en la misma transacción MySQL que actualiza Expediente. Este registro satisface R-10 y no reutiliza la cadena ni los estados de versión de Afirmación. Las acciones conservan su propio estado conforme a R-16; este diseño no crea un historial de acciones adicional.
+
+### 3.1.2 Registro de evidencia de RFQ
+
+Cuando exista evidencia de una RFQ oficial, se registra primero su fuente en `FUENTE` y después una afirmación factual en `AFIRMACION` cuyo contenido respalde específicamente la recepción de esa RFQ. La afirmación conserva `fuente_id` obligatorio y `expediente_id` obligatorio para este caso; la relación `AFIRMACION.expediente_id` identifica el expediente al que corresponde y PHP verifica que su organización coincida con la del expediente. La fuente puede consultarse desde la afirmación y su asociación en `AFIRMACION_FUENTE`. No se añade una entidad ni un componente funcional de RFQ.
+
+`rfq_oficial_registrada` no es un dato independiente que baste con marcar: la aplicación lo deriva de la afirmación vinculada al expediente y de su fuente oficial validada; `rfq_fuente_id` en el contrato identifica esa fuente. Sin tal afirmación respaldada, el indicador debe ser falso, `rfq_fuente_id` debe ser `null` y R01 permanece No alcanzado. El plan R01 puede generarse de todas formas. R00 se evalúa por separado y su resultado no cambia la condición de R01. El diseño no presupone que se haya recibido una RFQ ni incluye datos de una solicitud real.
 
 ### 3.2 Estados restringidos
 
@@ -247,6 +257,14 @@ Estados de vigencia:
 Una afirmación admite exactamente un valor de cada lista.
 
 ## 4. Contratos JSON de componentes IA
+
+### 4.0 Reglas comunes de validación JSON
+
+- Cada salida debe cumplir únicamente el esquema y los campos definidos para su contrato; no se exige un conjunto universal de campos repetido en las tres salidas.
+- El Extractor usa `fuente_id` y `afirmaciones` con sujeto, atributo, valor, `texto_literal`, `estado_sugerido` y `requiere_validacion_humana`.
+- El Auditor usa `expediente_id`, `vacios` con `celda_matriz_id`, `motivo` y `tarea_correctiva`, y los campos de resultado parcial/completo y causa definidos en su contrato.
+- El Agente estratega usa `expediente_id`, `ruta`, `pasos` con pertinencia comercial, estado de evidencia, estado de vigencia y fuente, y los campos RFQ e hitos R00/R01 definidos en su contrato.
+- No se agregan campos fuera del contrato aplicable. La salida JSON no modifica las reglas de evidencia: toda afirmación requiere fuente y una inferencia automática sigue siendo `Sugerido por PREVERIX`.
 
 ### 4.1 Extractor con IA
 
@@ -385,8 +403,8 @@ Validaciones:
 | `ruta` | cadena | Sí | `R00` o `R01` |
 | `expediente` | objeto | Sí | Datos de ficha registrados |
 | `directorio` | arreglo | Sí | Cargos, canales y evidencias consultados |
-| `rfq_oficial_registrada` | booleano | Sí | No se infiere |
-| `rfq_fuente_id` | entero o null | Condicional | Obligatoria cuando `rfq_oficial_registrada` es verdadero |
+| `rfq_oficial_registrada` | booleano | Sí | Derivada por PHP de una afirmación de RFQ respaldada y vinculada al expediente; no se infiere |
+| `rfq_fuente_id` | entero o null | Condicional | Obligatoria cuando el indicador es verdadero; debe ser la fuente oficial asociada a la afirmación del mismo expediente |
 
 ```json
 {
@@ -427,8 +445,8 @@ Validaciones:
 | `pasos[].estado_evidencia` | cadena | Sí | Exactamente uno de los siete estados oficiales |
 | `pasos[].estado_vigencia` | cadena | Sí | Exactamente uno de los tres estados oficiales |
 | `pasos[].fuente_id` | entero o null | Sí | Obligatoria para afirmar el candidato |
-| `rfq_oficial_registrada` | booleano | Sí | Debe coincidir con la entrada |
-| `rfq_fuente_id` | entero o null | Condicional | Obligatoria y respaldada cuando R01 se alcanza |
+| `rfq_oficial_registrada` | booleano | Sí | Debe coincidir con el estado derivado de la afirmación respaldada de la entrada |
+| `rfq_fuente_id` | entero o null | Condicional | Coincide con la fuente oficial asociada a la afirmación del expediente cuando R01 se alcanza |
 | `hito_r00` | cadena | Sí | `No alcanzado` o `Alcanzado` según cargo/canal con evidencia |
 | `hito_r01` | cadena | Sí | `No alcanzado` o `Alcanzado` solo con RFQ oficial |
 
@@ -457,7 +475,7 @@ Validaciones:
 Validaciones:
 
 - R00 se alcanza independientemente cuando existe un cargo o canal pertinente identificado y respaldado por evidencia.
-- R01 se alcanza independientemente solo cuando existe una RFQ oficial registrada y respaldada por una fuente.
+- R01 se alcanza independientemente solo cuando existe una RFQ oficial respaldada por una afirmación y fuente vinculadas al expediente correspondiente.
 - R00 alcanzado no implica R01 alcanzado.
 - R01 alcanzado no debe inferirse de acciones, propuestas o conversaciones no respaldadas.
 - El contrato no puede declarar venta, cotización recibida ni solicitud no registrada.
@@ -528,13 +546,13 @@ Validaciones:
 | R-09 | Ficha de expediente | Entidades Expediente y Organización | Ficha del expediente | Sin invariante directo |
 | R-10 | Ficha de expediente | Campos de Expediente y `historial_decisiones_expediente` | Ficha del expediente | Sin invariante directo |
 | R-11 | Directorio y mapa | Enumeraciones de Afirmación | Directorio y mapa | INV-5 |
-| R-12 | Base de evidencias | Versionado transaccional, bloqueo de versión activa e indicador histórico | Base de evidencias | INV-6 |
+| R-12 | Base de evidencias | Versionado transaccional con fecha de creación inmutable, motivo de corrección, bloqueo de versión activa e indicador histórico | Base de evidencias | INV-6 |
 | R-13 | Auditor | Resultado parcial y causa | Auditor y agente estratega | Sin invariante directo |
-| R-14 | Agente estratega | Contrato del agente y RFQ oficial | Auditor y agente estratega | INV-1, INV-5 |
+| R-14 | Agente estratega | Contrato del agente y afirmación de RFQ con fuente y expediente relacionados | Auditor y agente estratega | INV-1, INV-5 |
 | R-15 | Extractor con IA | Contrato extractor JSON | Extractor con IA | INV-1, INV-7 |
 | R-16 | Ficha / Agente estratega | Entidad Acción | Auditor y agente estratega | Sin invariante directo |
 | R-17 | Directorio y mapa | Pertinencia comercial separada de estado de evidencia y estado de vigencia | Directorio y mapa | INV-2, INV-5 |
-| R-18 | Agente estratega | Hitos R00 y R01 | Auditor y agente estratega | INV-1, INV-5 |
+| R-18 | Agente estratega | Hitos independientes R00/R01 y afirmación de RFQ con fuente vinculada al expediente | Auditor y agente estratega | INV-1, INV-5 |
 
 ## 7. Garantías de diseño
 
@@ -554,11 +572,11 @@ Los estados se representan como enumeraciones cerradas. No se permiten múltiple
 
 ### 7.3 Versionado histórico
 
-Una corrección crea una nueva versión con nueva clave primaria. La versión anterior conserva contenido, fuente, estado de evidencia y fechas originales; cambia únicamente su estado de vigencia a `Histórico` y recibe `es_historico = true`.
+Cada versión registra `fecha_creacion` como `DATETIME` obligatorio e inmutable, asignado por PHP al crear la fila. `motivo_correccion` se conserva en la fila de la versión nueva, es obligatorio y no vacío para cada corrección, y es nulo solo en la primera versión. Una corrección crea una nueva versión con nueva clave primaria. La versión anterior conserva contenido, fuente, estado de evidencia y fechas originales, incluida su fecha de creación; cambia únicamente su estado de vigencia a `Histórico` y recibe `es_historico = true`.
 
 `afirmacion_anterior_id` es una clave foránea opcional de `afirmaciones` hacia otra fila de `afirmaciones`. Solo la primera versión puede dejarla nula. Cada versión creada por una corrección apunta a la versión inmediata anterior y debe conservar un número de versión mayor.
 
-La corrección se realiza en una transacción MySQL: se bloquea la versión activa, se comprueba que siga activa y sea la única, se crea la nueva versión y se actualiza la anterior a Histórico. Si falla cualquier operación, se revierte toda la transacción. La aplicación comprueba que la versión anterior pertenezca a la misma afirmación, que el número de versión aumente y que no haya autoreferencia ni ciclos. Una corrección concurrente que ya no parte de la versión activa se rechaza; no pueden persistir dos versiones activas de una misma afirmación.
+La corrección se realiza en una transacción MySQL: se bloquea la versión activa, se comprueba que siga activa y sea la única, se crea la nueva versión con fecha y motivo de corrección y se actualiza la anterior a Histórico. Si falla cualquier operación, se revierte toda la transacción. La aplicación comprueba que la versión anterior pertenezca a la misma afirmación, que el número de versión aumente y que no haya autorreferencia ni ciclos. Una corrección concurrente que ya no parte de la versión activa se rechaza; no pueden persistir dos versiones activas de una misma afirmación.
 
 ### 7.4 Protección de datos
 

@@ -14,7 +14,7 @@ PREVERIX utilizará exclusivamente las siguientes tecnologías:
 | JavaScript sin frameworks | Interactividad del navegador, validaciones y consumo de servicios PHP. |
 | API de Gemini | Generación asistida con salida JSON estructurado y esquema validable. |
 | Python MCP de solo lectura | Consulta controlada de datos para herramientas de lectura; no ejecuta modificaciones. |
-| n8n | Orquestación declarativa de flujos internos y tareas programadas dentro del alcance autorizado. |
+| n8n | Servicio externo de orquestación declarativa de flujos autorizados, sin conexión directa de escritura a MySQL. |
 | GitHub | Control de versiones, revisión y preservación del historial del proyecto. |
 | Mermaid | Representación documental de flujos, entidades y procesos. |
 
@@ -24,15 +24,15 @@ No se incorporarán frameworks frontend, frameworks backend adicionales ni motor
 
 Gemini se utilizará como componente de apoyo textual y analítico. Toda respuesta de Gemini deberá solicitarse y validarse como JSON estructurado.
 
-La salida generada deberá mantener:
+Cada respuesta deberá ajustarse exclusivamente al esquema del contrato correspondiente; no existe un conjunto universal de campos que deba repetirse en las tres salidas:
 
-- Referencia a las fuentes revisadas.
-- Identificadores de entidades existentes.
-- Estado de evidencia propuesto.
-- Estado de vigencia propuesto.
-- Separación entre texto generado y afirmación confirmada.
+- El Extractor devuelve `fuente_id` y `afirmaciones` con los campos de propuesta, texto literal y validación humana definidos en su contrato.
+- El Auditor devuelve `expediente_id`, `vacios` con `celda_matriz_id`, `motivo` y `tarea_correctiva`, además de los indicadores de resultado y la causa parcial condicional.
+- El Agente estratega devuelve `expediente_id`, `ruta`, `pasos` con pertinencia y estados separados, la referencia de RFQ condicional y los hitos R00/R01.
 
-El JSON estructurado no convierte por sí mismo una inferencia en afirmación. El almacenamiento requiere validación contra las reglas de fuente y evidencia.
+No se añaden campos comunes implícitos ni se omiten los campos obligatorios del contrato aplicable. La salida estructurada no convierte una inferencia en afirmación.
+
+El almacenamiento requiere validación contra las reglas de fuente y evidencia.
 
 ## Python MCP de solo lectura
 
@@ -42,7 +42,7 @@ Sus consultas deberán estar limitadas a las entidades y campos autorizados del 
 
 ## n8n
 
-n8n podrá coordinar integraciones internas y flujos de consulta, pero no tendrá autoridad para crear afirmaciones no validadas ni para modificar el historial. Toda escritura se realizará mediante componentes PHP controlados y auditables.
+n8n se representa como un servicio externo a PREVERIX y podrá coordinar flujos autorizados mediante la aplicación PHP. No tendrá conexión de escritura directa a MySQL, autoridad para crear afirmaciones no validadas ni para modificar el historial. Toda escritura se realizará mediante componentes PHP controlados y auditables.
 
 ## Git y documentación
 
