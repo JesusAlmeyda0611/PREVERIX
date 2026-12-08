@@ -56,15 +56,25 @@ declare(strict_types=1);
                 <span class="nav-icon" aria-hidden="true">04</span>
                 <span>Afirmaciones</span>
             </a>
+            <div class="nav-section-label nav-section-day4">DÍA 4</div>
+            <a class="nav-item <?= $activePage === 'extractor' ? 'is-active' : '' ?>"
+               href="index.php?page=extractor" <?= $activePage === 'extractor' ? 'aria-current="page"' : '' ?>>
+                <span class="nav-icon" aria-hidden="true">05</span>
+                <span>Extraer afirmaciones</span>
+            </a>
         </nav>
 
         <div class="sidebar-bottom">
             <span class="sidebar-caption">PMV PREVERIX</span>
-            <span class="sidebar-version"><?= $activePage === 'directorio'
-                ? 'Directorio P2 · acceso local'
-                : ($activePage === 'evidencias'
-                    ? 'Detalle P3 · acceso local'
-                    : ($activePage === 'afirmaciones' ? 'Afirmaciones P4 · acceso local' : 'Ficha P1 · acceso local')) ?></span>
+            <span class="sidebar-version"><?=
+                match ($activePage) {
+                    'directorio' => 'Directorio P2 · acceso local',
+                    'evidencias' => 'Detalle P3 · acceso local',
+                    'afirmaciones' => 'Afirmaciones P4 · acceso local',
+                    'extractor' => 'Extractor Día 4 · previsualización',
+                    default => 'Ficha P1 · acceso local',
+                }
+            ?></span>
         </div>
     </aside>
 

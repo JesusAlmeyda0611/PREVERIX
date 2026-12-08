@@ -2,7 +2,7 @@
 
 - **Identificador:** ADR-002
 - **Título:** Conservación de versiones anteriores en correcciones de afirmaciones
-- **Estado:** Adoptada como decisión arquitectónica; implementación pendiente
+- **Estado:** Adoptada e implementada en el diseño, la persistencia PHP y el procedimiento SQL; la instalación limpia aislada y las pruebas específicas de concurrencia siguen pendientes.
 - **Autor:** Almeyda Chico Jesús Jean Piere
 - **Proyecto:** PREVERIX - Proyecto individual
 
@@ -155,4 +155,4 @@ T-005, T-006 y T-011 se relacionan con el historial de configuración del expedi
 - Si falla cualquiera de las dos operaciones, ninguna modificación persiste.
 - La consulta de historial muestra todas las versiones relacionadas sin sobrescribir ninguna.
 - La consulta muestra la fecha de creación de cada versión y el motivo registrado para cada corrección.
-- Una prueba negativa solo sería aprobada si los intentos de ciclo, autorreferencia o doble versión activa fueran rechazados; este ADR no afirma que las pruebas ya se hayan ejecutado.
+- Una prueba negativa solo sería aprobada si los intentos de ciclo, autorreferencia o doble versión activa fueran rechazados. Los resultados E1–E5 no equivalen a esos casos negativos; la instalación aislada y la comprobación específica de concurrencia siguen pendientes.

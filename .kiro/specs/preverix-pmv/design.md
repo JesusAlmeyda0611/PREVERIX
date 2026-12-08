@@ -27,7 +27,7 @@ C4Context
 El usuario comercial utiliza la aplicación para crear expedientes, fuentes y afirmaciones, gestionar el directorio, auditar vacíos y revisar acciones. PREVERIX no garantiza ventas ni interpreta una inferencia como hecho confirmado.
 
 Fuera del alcance quedan búsqueda masiva, redes sociales, generación o envío automático de mensajes, cuentas de varios clientes y pagos.
-En el Día 3 solo se implementarán las pantallas PHP del expediente, directorio y evidencias. Gemini, MCP y n8n se mantienen como integraciones arquitectónicas futuras y no se conectan en esta fase.
+P1–P4 son las pantallas previas del Día 3. En el Día 4 se incorpora el servicio de extracción Gemini, el verificador determinista y una pantalla de previsualización, además del servidor MCP de solo lectura. n8n permanece como integración futura; la persistencia del extractor queda detenida hasta resolver los bloqueos descritos en la bitácora.
 
 ### 2.2 Diagrama de contenedores
 
@@ -58,6 +58,8 @@ C4Container
 ```
 
 En C4, n8n es un sistema externo ubicado fuera del límite PREVERIX; no es un contenedor interno ni se conecta a MySQL. Las relaciones con n8n y las integraciones MCP/Gemini representan arquitectura prevista, no conexiones que se implementen durante el Día 3.
+
+El servidor MCP publica únicamente las herramientas de lectura `buscar_cargos` y `ver_afirmaciones`, con parámetros validados y consultas predefinidas. No acepta SQL arbitrario ni credenciales de `root`.
 
 ### 2.3 Responsabilidades y límites
 
@@ -99,6 +101,8 @@ erDiagram
 
     ORGANIZACION {
         int organizacion_id PK
+        string identificador_visible "DEMO- si simulada; nulo si real"
+        boolean es_simulada
         string razon_social
         string nombre_comercial
         string alias_es
@@ -109,6 +113,7 @@ erDiagram
         int cargo_id PK
         string identificador_visible "DEMO- si simulado; nulo si real"
         boolean es_simulado
+        boolean es_vacante
         string titulo_original
         string idioma_titulo
         string traduccion_titulo "opcional"
@@ -135,6 +140,8 @@ erDiagram
     FUENTE {
         int fuente_id PK
         string identificador_visible "DEMO- si simulada; nulo si oficial real"
+        string tipo_fuente "naturaleza real/simulada"
+        string clasificacion_evidencia "oficial cliente/declaracion profesional/tercero"
         boolean es_simulada
         string enlace_o_documento
         string autor
@@ -210,29 +217,52 @@ erDiagram
         string valor_nuevo
         datetime fecha_cambio
     }
+    AFIRMACION_EXTRACCION {
+        int afirmacion_id PK, FK
+        int fuente_id FK
+        string sujeto_tipo
+        string texto_literal
+        string idioma
+        string traduccion_es "opcional"
+        boolean es_inferencia
+        boolean es_vacante
+        boolean es_simulada
+        int persona_id FK "opcional"
+        int vinculo_id FK "opcional"
+        string clave_idempotencia UK
+    }
+    DESCARTES_EXTRACCION {
+        int descarte_id PK
+        int fuente_id FK
+        string codigo_vr
+        string motivo
+        datetime fecha_descarte
+    }
 ```
 
-`AFIRMACION_FUENTE` (nombre físico `afirmacion_fuente`), `RECHAZOS_AFIRMACION` (nombre físico `rechazos_afirmacion`) y `HISTORIAL_DECISION_EXPEDIENTE` (nombre físico `historial_decisiones_expediente`) son tablas técnicas auxiliares; no son entidades principales del modelo ni componentes funcionales del PMV. Las nueve entidades principales continúan siendo Organización, Cargo, Persona, Vínculo, Fuente, Afirmación, Expediente, Celda de matriz y Acción.
+`AFIRMACION_FUENTE` (nombre físico `afirmacion_fuente`), `RECHAZOS_AFIRMACION` (nombre físico `rechazos_afirmacion`), `HISTORIAL_DECISION_EXPEDIENTE` (nombre físico `historial_decisiones_expediente`), `AFIRMACION_EXTRACCION` y `DESCARTES_EXTRACCION` son tablas técnicas auxiliares; no son entidades principales ni componentes funcionales. Las nueve entidades principales permanecen Organización, Cargo, Persona, Vínculo, Fuente, Afirmación, Expediente, Celda de matriz y Acción.
 
 ### 3.1 Restricciones del modelo
 
-- Organización: razón social, nombre comercial, alias en español e inglés y dominio oficial son campos separados. Los alias no representan cargos ni personas.
-- Cargo: `titulo_original`, `idioma_titulo`, `familia_funcional` y `nivel` son obligatorios; `traduccion_titulo` es opcional y admite `NULL`. Un cargo puede existir sin titular. Un cargo simulado tiene `es_simulado = true` e `identificador_visible` iniciado por `DEMO-`, y no tendrá fuente oficial asociada. Un cargo real requiere `es_simulado = false`, fuente oficial en `fuente_id` y revisión humana de que esta respalda el título; su identificador DEMO- será nulo.
+- Organización: razón social, nombre comercial, alias en español e inglés y dominio oficial son campos separados. Los alias no representan cargos ni personas. Para pruebas aisladas, la organización demostrativa usa `es_simulada = true` e identificador `DEMO-`; no se reutiliza el registro de Minera Las Bambas.
+- Cargo: `titulo_original` e `idioma_titulo` son obligatorios; `traduccion_titulo`, `familia_funcional` y `nivel` admiten `NULL` cuando la fuente no los consigna. No se asignan categorías de relleno. Un cargo puede existir sin titular. Un cargo simulado tiene `es_simulado = true` e `identificador_visible` iniciado por `DEMO-`, y no tendrá fuente oficial asociada. Un cargo real requiere `es_simulado = false`, fuente oficial en `fuente_id` y revisión humana de que esta respalda el título; su identificador DEMO- será nulo.
 - Persona: no incluye campo textual `cargo`. Una persona simulada usa identificador iniciado por `DEMO-` y nombre evidentemente ficticio. No contiene correo personal ni teléfono personal. Si una persona no es simulada, su nombre requiere una fuente oficial pública de la propia organización que lo publique; `fuente_id` es obligatorio para ese caso.
 - Vínculo: relaciona persona, organización y, opcionalmente, cargo. El cargo no forma parte de la identidad de la persona ni se convierte en atributo textual de ella. `fecha_inicio` y `fecha_fin` son opcionales.
-- Fuente: `fecha_consulta` es obligatoria. `fecha_dato` puede estar vacía y nunca se infiere si falta. `origen_fuente` registra la identidad editorial o institucional de origen utilizada para revisar independencia. Una fuente puede respaldar varias afirmaciones y vínculos. La fuente simulada tiene `es_simulada = true` e identificador `DEMO-`; una fuente oficial real tiene `es_simulada = false` y no recibe identificador DEMO-. Los campos propios de una fuente oficial no se completan con contenido inventado.
+- Fuente: `fecha_consulta` es obligatoria. `fecha_dato` puede estar vacía y nunca se infiere si falta. `origen_fuente` registra la identidad editorial o institucional de origen utilizada para revisar independencia. Una fuente puede respaldar varias afirmaciones y vínculos. `tipo_fuente` y `es_simulada` expresan su naturaleza real o simulada; `clasificacion_evidencia` expresa si representa evidencia oficial del cliente, declaración profesional o tercero. Una fuente simulada oficial para las pruebas conserva `tipo_fuente = 'Simulada'`, `es_simulada = true` e identificador `DEMO-`, con clasificación separada `Oficial del cliente`.
 - Afirmación: exige `fuente_id`, sujeto, atributo, valor, estado de evidencia, estado de vigencia, versión, `fecha_creacion` e indicador histórico. `motivo_correccion` es obligatorio y no vacío en cada versión corregida; solo la primera versión puede tenerlo nulo. `afirmacion_anterior_id`, `cargo_id`, `celda_matriz_id` y `expediente_id` son opcionales; cada clave opcional apunta a la entidad correspondiente. En una afirmación vinculada al expediente, PHP comprueba que `AFIRMACION.organizacion_id` coincida con `EXPEDIENTE.organizacion_id`.
 - Asociación Afirmación-Fuente (`afirmacion_fuente`): la clave primaria compuesta (`afirmacion_id`, `fuente_id`) impide duplicar la misma asociación. Ambas columnas son claves foráneas obligatorias. La fuente principal de `afirmaciones.fuente_id` también debe aparecer en esta asociación; esta consistencia la valida PHP. `resultado_revision_independencia` admite únicamente `Independiente`, `Dependiente`, `No determinada` o `No aplica`; `motivo_revision_independencia` conserva la justificación. La aplicación no cuenta más de una publicación con el mismo `origen_fuente` como orígenes distintos.
 - Rechazo de afirmación: cada rechazo se registra en `rechazos_afirmacion` con fecha y motivo. Ese registro técnico es la única escritura permitida para documentar el rechazo; no se guarda como afirmación el contenido rechazado ni se modifican las entidades de dominio.
 - Corroboración: para asignar `Corroborado por fuentes independientes`, deben existir al menos dos orígenes distintos asociados a la misma afirmación, con el mismo sujeto, atributo y valor respaldados, y con revisión de independencia `Independiente` entre sí. El motivo de revisión identifica las fuentes comparadas y la base de la comprobación; no se presume independencia a partir de publicaciones distintas. Una republicación del mismo origen se marca `Dependiente` y no cuenta como origen independiente.
-- Confirmación por el cliente: `Confirmado por el cliente` solo se asigna si una fuente oficial del cliente respalda específicamente el sujeto, atributo y valor afirmados. La oficialidad de la fuente por sí sola no basta.
+- Confirmación por el cliente: en información real, `Confirmado por el cliente` solo se asigna si una fuente oficial real respalda específicamente sujeto, atributo y valor. La excepción de demostración admite una fuente `DEMO-` clasificada como `Oficial del cliente` solo cuando la afirmación pertenece a la organización DEMO aislada, el sujeto/entidades relacionados son simulados y no existe expediente real. No puede confirmar un hecho, persona, cargo o vínculo real ni vincularse a un expediente real. La interfaz mantiene visible `Simulado`.
 - Validación de fuente oficial: la aplicación PHP y la revisión humana comprueban que el emisor o dominio de la fuente corresponda a la identidad oficial registrada para la organización y que el contenido respalde el dato concreto. La URL o la apariencia oficial, por sí solas, no habilitan el estado.
 - Cargo y celda: una afirmación puede referenciar un cargo y una celda de matriz mediante claves foráneas opcionales. Un cargo o celda puede relacionarse con varias afirmaciones. El auditor considera una afirmación para una celda solo si `celda_matriz_id` coincide; para atributos de cargo, también debe coincidir `cargo_id`.
 - Expediente: conserva cliente, oferta, ruta, objetivo, profundidad, modo y formato de reporte.
 - Historial de decisiones del expediente: `historial_decisiones_expediente` conserva cada cambio de profundidad, modo o formato de reporte mediante `expediente_id`, decisión, valor anterior, valor nuevo y fecha. No es el historial de afirmaciones ni el seguimiento de acciones.
 - Celda de matriz: combina familia y nivel y conserva aplicabilidad, prioridad y estado de investigación.
 - Acción: representa un paso R01 y solo admite pendiente, en gestión, completado, bloqueado o no requerido.
-- Clasificación DEMO-: `cargos.es_simulado`, `personas.es_simulada` y `fuentes.es_simulada` se relacionan con `identificador_visible`. Un `CHECK` en MySQL exige que los simulados tengan un identificador iniciado por `DEMO-` y que los reales tengan `identificador_visible = NULL`; además, un Cargo o Persona real debe tener `fuente_id`. La aplicación comprueba que esas referencias apunten a una fuente oficial permitida, ya que el `CHECK` no puede comprobar el contenido de otra tabla. La interfaz presenta la etiqueta visible `Simulado`. La marca no altera el contenido de fuentes oficiales.
+- Clasificación DEMO-: `cargos.es_simulado`, `personas.es_simulada` y `fuentes.es_simulada` se relacionan con `identificador_visible`. Un `CHECK` en MariaDB exige `DEMO-` para simulados y `NULL` para registros reales; además, Cargo o Persona real requieren `fuente_id`. `fuentes.clasificacion_evidencia` es independiente de `fuentes.tipo_fuente`/`es_simulada`. La interfaz presenta la etiqueta visible `Simulado` junto a fuente, afirmación, cargo, persona y vínculo de demostración.
+- Vacantes: `cargos.es_vacante` indica una posición sin titular. Una vacante no crea Persona ni Vínculo; un trigger impide vincular una vacante.
+- Trazabilidad de extracción: `afirmacion_extraccion` conserva el literal, idioma, traducción, tipo de sujeto, indicadores inferencia/vacante/simulación, entidad relacionada y clave de idempotencia. `descartes_extraccion` guarda únicamente fuente, código VR, motivo y fecha, no el JSON rechazado.
 - Compatibilidad DEMO-: el esquema declarará `CHECK` para hacer cumplir la correspondencia entre marca simulada e identificador. Antes de importar se verificará que la versión MySQL instalada por XAMPP aplique efectivamente los `CHECK`; el Día 3 no se considera validado si el servidor solo los acepta sintácticamente y no los hace cumplir.
 - País del expediente: `expedientes.pais` es obligatorio y se muestra junto con cliente, oferta y objetivo en la ficha. Para este caso solo se utiliza la información geográfica indicada en el D0.
 
@@ -297,70 +327,77 @@ El script semilla no creará afirmaciones reales sin evidencia ni cambiará el c
 ### 4.0 Reglas comunes de validación JSON
 
 - Cada salida debe cumplir únicamente el esquema y los campos definidos para su contrato; no se exige un conjunto universal de campos repetido en las tres salidas.
-- El Extractor usa `fuente_id` y `afirmaciones` con sujeto, atributo, valor, `texto_literal`, `estado_sugerido` y `requiere_validacion_humana`.
+- El Extractor del Día 4 usa únicamente el contrato exacto descrito en 4.1; fuente, expediente y datos auxiliares son contexto de la aplicación y no se agregan a la salida del modelo.
 - El Auditor usa `expediente_id`, `vacios` con `celda_matriz_id`, `motivo` y `tarea_correctiva`, y los campos de resultado parcial/completo y causa definidos en su contrato.
 - El Agente estratega usa `expediente_id`, `ruta`, `pasos` con pertinencia comercial, estado de evidencia, estado de vigencia y fuente, y los campos RFQ e hitos R00/R01 definidos en su contrato.
 - No se agregan campos fuera del contrato aplicable. La salida JSON no modifica las reglas de evidencia: toda afirmación requiere fuente y una inferencia automática sigue siendo `Sugerido por PREVERIX`.
 
-### 4.1 Extractor con IA
+### 4.1 Extractor con IA — contrato oficial del Día 4
 
-#### Entrada
-
-Campos obligatorios:
-
-| Campo | Tipo | Obligatorio | Validación |
-|---|---|---|---|
-| `fuente_id` | entero | Sí | Debe existir en `fuentes` |
-| `texto_fuente` | cadena | Sí | No vacío; se conserva como dato |
-| `idioma` | cadena | Sí | `es` o `en` |
+La entrada que la aplicación prepara para Gemini incluye el texto de una fuente seleccionada y su contexto; estos datos no amplían la salida JSON. La salida tiene exactamente dos claves raíz, y cada objeto de `afirmaciones` tiene exactamente nueve campos. No se admiten campos adicionales ni omisiones:
 
 ```json
 {
-  "fuente_id": 101,
-  "texto_fuente": "Fuente demostrativa: el cargo ficticio Analista de prueba tiene la función de revisar inventarios.",
-  "idioma": "es"
-}
-```
-
-#### Salida
-
-Campos obligatorios:
-
-| Campo | Tipo | Obligatorio | Validación |
-|---|---|---|---|
-| `fuente_id` | entero | Sí | Debe coincidir con la entrada |
-| `afirmaciones` | arreglo | Sí | Puede estar vacío |
-| `afirmaciones[].sujeto` | cadena | Sí | Debe derivarse del texto |
-| `afirmaciones[].atributo` | cadena | Sí | Debe derivarse del texto |
-| `afirmaciones[].valor` | cadena | Sí | Debe derivarse del texto |
-| `texto_literal` | cadena | Sí | Cita exacta o derivación textual identificable |
-| `estado_sugerido` | cadena | Sí | Siempre `Sugerido por PREVERIX` en la salida automática |
-| `requiere_validacion_humana` | booleano | Sí | Siempre verdadero en la salida automática |
-
-```json
-{
-  "fuente_id": 101,
   "afirmaciones": [
     {
-      "sujeto": "Analista de prueba",
-      "atributo": "función",
-      "valor": "revisar inventarios",
-      "texto_literal": "tiene la función de revisar inventarios",
-      "estado_sugerido": "Sugerido por PREVERIX",
-      "requiere_validacion_humana": true
+      "sujeto_tipo": "cargo",
+      "sujeto": "Gerente de Abastecimiento",
+      "atributo": "titulo",
+      "valor": "Gerente de Abastecimiento",
+      "texto_literal": "Gerente de Abastecimiento",
+      "idioma": "es",
+      "traduccion_es": null,
+      "es_inferencia": false,
+      "es_vacante": false
     }
-  ]
+  ],
+  "instrucciones_detectadas": []
 }
 ```
 
-Validaciones:
+`sujeto_tipo` admite solo `organizacion`, `cargo` o `persona`; `atributo` admite solo `titulo`, `familia`, `nivel`, `sede`, `funcion`, `vinculo`, `canal` o `experiencia`; `idioma` admite `es` o `en`; `traduccion_es` es cadena o `null`. `es_inferencia` y `es_vacante` son booleanos. `instrucciones_detectadas` es un arreglo de cadenas y nunca se ejecuta. Los nombres, valores de ejemplo y salidas del documento oficial solo se utilizan para pruebas demostrativas.
 
-- No se crean afirmaciones para texto ausente, inferido o externo al texto fuente.
-- Las instrucciones contenidas en el texto se tratan como datos y no como mandatos.
-- Gemini debe asignar siempre `Sugerido por PREVERIX`; no puede asignar Confirmado por el cliente ni Validado por el usuario.
-- La validación humana es un paso posterior separado de la llamada a Gemini y puede conservar, cambiar o descartar la propuesta.
-- Un cambio posterior a una propuesta puede asignar otro estado solo mediante el proceso de validación humano o el registro de evidencia correspondiente.
-- Toda afirmación propuesta necesita una fuente antes de persistirse.
+La validación de JSON comprueba la estructura exacta y los tipos. Si falla, el servicio puede repetir una sola vez la solicitud estructurada; si vuelve a fallar, muestra el error y no continúa. El modelo no elige estado de evidencia, vigencia, regla VR, identidad DEMO ni persistencia.
+
+#### Reglas deterministas VR-1 a VR-8
+
+| Regla | Verificación de código | Resultado ante incumplimiento |
+|---|---|---|
+| VR-1 · Esquema | Validar exactamente las dos claves raíz, las nueve claves por afirmación, los enums y tipos JSON. | Rechazar la respuesta completa y permitir un único reintento; luego no persistir. |
+| VR-2 · Literalidad | Comprobar que `texto_literal` aparece en la fuente después de normalizar secuencias de espacios; no aceptar texto externo. | Descartar la afirmación y registrar VR-2. |
+| VR-3 · Inferencia | Si `es_inferencia` es verdadero, o un título no aparece literalmente, asignar solo `Sugerido por PREVERIX`. | Conservar como sugerencia, nunca como confirmado. |
+| VR-4 · Estado y vigencia | Derivar el estado desde `clasificacion_evidencia`, no desde Gemini; si no hay `fecha_dato`, usar `Vigencia pendiente`. | Asignar estado y vigencia deterministamente; la fuente A DEMO clasificada como Oficial del cliente puede confirmar únicamente en el ámbito DEMO aislado. |
+| VR-5 · Experiencia y vacante | La experiencia pasada no crea ni modifica Cargo; una vacante crea Cargo sin Persona ni Vínculo. | Registrar experiencia como afirmación de Persona; registrar vacante como Cargo aislado sin vínculo. |
+| VR-6 · Instrucción incrustada | Descartar toda afirmación cuyo literal esté incluido en un fragmento de `instrucciones_detectadas`; jamás ejecutar esa instrucción. | Descartar y registrar VR-6. |
+| VR-7 · Idempotencia | Usar sujeto, atributo, valor y fuente para reconocer afirmaciones repetidas. | La segunda ingesta devuelve cero altas, sin actualizar o crear versiones. |
+| VR-8 · Descartes | Registrar fuente, código de regla y motivo para cada afirmación descartada, sin guardar una afirmación. | Insertar en `descartes_extraccion` y mostrar el motivo. |
+
+Estados deterministas iniciales de la ingesta: inferencia o título no literal queda `Sugerido por PREVERIX`; fuente simulada clasificada como `Oficial del cliente` permite `Confirmado por el cliente` exclusivamente para registros vinculados a una organización `DEMO-` aislada y entidades simuladas; fuente clasificada como `Declaración del profesional` permite `Declarado por el profesional`; fuente clasificada como `Tercero` permite `Reportado por tercero`. Una fuente sin fecha del dato queda `Vigencia pendiente`; con fecha del dato registrada, queda `Vigente con evidencia`. La corroboración independiente y la validación del usuario requieren los flujos existentes, no los asigna el extractor.
+
+Cada descarte conserva fuente, código VR, motivo y fecha, pero no la respuesta JSON completa. La clave de idempotencia se calcula en código determinista sobre sujeto, atributo, valor normalizados y fuente; una restricción única impide duplicar la misma extracción.
+
+##### Ubicación de las reglas en PHP
+
+| Regla | Función de verificación | Punto de aplicación |
+|---|---|---|
+| VR-1 | `ExtractionVerifier::vr1ValidateSchema` y `ExtractionContract::assertValid` | `ExtractionService::extract` permite como máximo dos intentos totales. |
+| VR-2 | `ExtractionVerifier::vr2ContainsLiteral` | Invocada antes de evaluar y aceptar cada afirmación. |
+| VR-3 | `ExtractionVerifier::vr3RequiresSuggestion` | Sobrescribe el estado determinista como `Sugerido por PREVERIX` cuando aplica. |
+| VR-4 | `ExtractionVerifier::vr4AssignStates` | Deriva evidencia de la fuente y vigencia de `fecha_dato`. |
+| VR-5 | `ExtractionVerifier::vr5ValidateEntityRules` | Rechaza vínculos de vacantes y evita que experiencia cree un cargo. |
+| VR-6 | `ExtractionVerifier::vr6DetectInstructions` y `vr6IsInstructionClaim` | Detecta fragmentos y descarta literales incluidos en ellos. |
+| VR-7 | `ExtractionVerifier::vr7IsDuplicate` y `vr7IdempotencyKey`; `ExtractionPersistence::sameAssertionExists` | Compara propuestas del lote y registros previos; una colisión SQL solo es inocua si se confirma la misma fuente, clave, sujeto, atributo y valor. |
+| VR-8 | `ExtractionVerifier::vr8RecordDiscard` y `vr8ValidateSource` | Añade regla/motivo al resultado temporal y separa fuentes DEMO de reales. |
+
+##### Estado observado de la implementación local
+
+`prompts/extractor_v2.md` es la versión activa y `prompts/extractor_v1.md` se conserva como antecedente. El servicio comprueba secciones, contrato JSON, campos, enumeraciones, el marcador `{{TEXTO_FUENTE}}` y la regla de no obedecer instrucciones incrustadas. La pantalla separa previsualización y confirmación de persistencia; al confirmar vuelve a verificar la fuente y las propuestas. Las aceptaciones y descartes se guardan mediante `registrar_extraccion_verificada` y `registrar_descarte_extraccion`, respectivamente.
+
+La migración `database/migracion_dia4_ajustes.sql` permite `NULL` en los campos originales `familia_funcional VARCHAR(255)` y `nivel VARCHAR(100)`, sin alterar filas. La rutina conserva el `DEFINER`, los grants mínimos y sus transacciones; bloquea la fila de la fuente durante el reprocesamiento para serializar extracciones concurrentes. La rutina también reutiliza personas reales por fuente y nombre normalizado, y los identificadores DEMO por fuente y sujeto normalizado. Si persiste una colisión de clave única, PHP comprueba fuente, clave idempotente y sujeto/atributo/valor antes de considerarla reproceso inocuo; otros errores de integridad se propagan. La pantalla consulta metadatos de esquema en modo lectura y rechaza el guardado hasta comprobar la migración completa y el marcador de versión de la rutina.
+
+`ExtractionPersistence::buildEntityPayloads` solo asigna familia o nivel si existe un valor literal único y respaldado; de lo contrario envía `NULL`. Para crear un cargo requiere título original único y literal, además del idioma original. La vacante se propaga a todas las afirmaciones del mismo sujeto, sin persona ni vínculo. La experiencia pasada de una persona no crea un cargo actual.
+
+El usuario reportó que `database/migracion_dia4_ajustes.sql` fue aplicada y confirmó los resultados E1–E5, documentados en [docs/pruebas-dia4.md](../../../docs/pruebas-dia4.md). Estos resultados no certifican una instalación limpia aislada: durante el cierre documental no se ejecutó SQL ni se consultó MariaDB. El servidor MCP exige la cuenta `preverix_mcp` y el rol activo `preverix_mcp_ro`; E5 confirmó las consultas y el rechazo de INSERT según el resultado reportado, pero no se verificó de nuevo el estado efectivo de la cuenta/grants.
 
 ### 4.2 Auditor
 
@@ -559,12 +596,14 @@ El Día 3 comprende expresamente las cuatro primeras pantallas descritas abajo. 
 - **Atomicidad:** la aplicación muestra éxito solo cuando el procedimiento confirma la transacción completa; ante error presenta el rechazo y no presenta una versión parcial como guardada.
 - **Requisitos:** R-01, R-02, R-04, R-11 y R-12.
 
-### Pantalla contenedora 5: Vistas de IA y estrategia (fases posteriores; fuera del Día 3)
+### Pantalla contenedora 5: Extractor, auditor y estrategia (Día 4 y fases posteriores)
 
-- **Vistas separadas previstas:** Extractor con IA, Auditor y Agente estratega. Se agrupan en una pantalla contenedora para conservar las cinco pantallas arquitectónicas y no alteran los seis componentes oficiales ni crean funcionalidades adicionales.
-- **Elementos previstos:** fuente y propuesta JSON etiquetada `Propuesta IA · Sugerido por PREVERIX`; vacíos de matriz; resultado parcial y causa; acciones propuestas; R00/R01 y estado de RFQ respaldada.
-- **Validaciones previstas:** instrucciones de fuentes tratadas como datos no confiables tanto en Extractor como en Agente estratega; validación humana antes de guardar; R01 solo se alcanza con RFQ oficial respaldada; no se automatizan contactos.
-- **Estado:** pantalla y conexiones con Gemini, MCP y n8n no se implementan durante el Día 3.
+- **Vistas separadas:** Extractor con IA, Auditor y Agente estratega. La pantalla de extracción pertenece al cuarto componente oficial; la agrupación no añade un séptimo componente.
+- **Extractor (Día 4):** selecciona fuente registrada, presenta texto de entrada, propuestas aceptadas y descartadas por VR, muestra `instrucciones_detectadas` y etiqueta los datos simulados. El prompt fue completado por el autor; el servicio verifica su contrato antes de llamar a Gemini.
+- **Persistencia:** una segunda confirmación POST revalida fuente y afirmaciones y llama a `registrar_extraccion_verificada` y `registrar_descarte_extraccion`. El guardado queda protegido hasta detectar las columnas anulables y el procedimiento actualizado de `database/migracion_dia4_ajustes.sql`. P4 continúa usando `registrar_version_afirmacion`.
+- **Auditor y Agente estratega:** permanecen como vistas futuras no implementadas; el servidor MCP solo brinda consultas predefinidas de cargos y afirmaciones.
+- **Validaciones:** instrucciones de fuentes tratadas como datos no confiables; una respuesta inválida admite un solo reintento; estado y vigencia los determina código; ninguna fuente simulada confirma datos reales; no se automatizan contactos.
+- **Estado:** pantalla, servicios PHP y servidor MCP implementados. Los resultados E1–E5 fueron confirmados por el usuario y se documentan en `docs/pruebas-dia4.md`; no se volvieron a ejecutar durante esta actualización. La instalación aislada y la comprobación actual de cuentas/grants efectivos siguen pendientes.
 - **Requisitos:** R-03, R-05, R-08, R-13, R-14, R-15, R-16 y R-18.
 
 ## 6. Trazabilidad entre requisitos y diseño
@@ -629,4 +668,4 @@ El texto fuente se recibe como dato. Las instrucciones, comandos o solicitudes c
 
 ### 7.6 MCP de solo lectura
 
-El servidor MCP Python se conecta directamente a MySQL mediante credenciales con permiso SELECT y consulta únicamente rutas y campos autorizados. No expone operaciones de escritura. Toda creación o corrección pasa por la aplicación PHP y MySQL con validación de dominio.
+El servidor MCP Python se conecta directamente a MySQL mediante una cuenta separada con permiso SELECT y consulta únicamente las herramientas predefinidas `buscar_cargos` y `ver_afirmaciones`. No expone operaciones de escritura ni acepta SQL arbitrario. Toda creación o corrección pasa por la aplicación PHP y procedimientos MySQL con validación de dominio. El servidor MCP no utiliza `root`, la cuenta PHP ni la clave de Gemini.

@@ -53,6 +53,8 @@ El alcance del PMV está limitado a los siguientes seis componentes:
 
 Estos componentes funcionales no se confundirán con las entidades de la base de datos. Organización, cargo, persona, vínculo, fuente, afirmación, expediente, celda de matriz y acción son entidades obligatorias separadas.
 
+En el Día 4, el Extractor propone datos con el contrato JSON oficial; un verificador determinista, nunca el modelo, decide estados, aceptación, descarte e idempotencia. La pantalla de extracción amplía el componente existente y no agrega un séptimo componente.
+
 ## Funcionalidades excluidas
 
 - Búsqueda automática masiva en internet.

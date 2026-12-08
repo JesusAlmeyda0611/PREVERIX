@@ -6,6 +6,8 @@ Esta especificación desarrolla el PMV PREVERIX a partir del D0, del Documento 1
 
 No se incluyen requisitos para búsqueda automática masiva, extracción de redes sociales, generación o envío de mensajes, cuentas de varios clientes, pagos ni otras funcionalidades excluidas del reto.
 
+Esta especificación es normativa: los criterios de aceptación no se consideran completados por implementar una pantalla o servicio local. El estado observado de E1-E5 y las restricciones pendientes se registra en `docs/pruebas-dia4.md`.
+
 ## Correspondencia con los requisitos originales del D0
 
 | Identificador estable | Requisito original | Cobertura |
@@ -68,6 +70,7 @@ Los tres estados de vigencia son: Vigente con evidencia, Vigencia pendiente e Hi
 - **Criterios de aceptación:**
   - Cuando se registra una fuente oficial del cliente y el atributo respaldado, el sistema debe permitir seleccionar Confirmado por el cliente y mostrar el atributo junto a su enlace o documento.
   - Cuando una fuente no se identifica como oficial del cliente, el sistema debe rechazar la asignación de Confirmado por el cliente y conservar otro estado permitido.
+  - En pruebas aisladas, una fuente simulada puede tener clasificación de evidencia Oficial del cliente, pero solo permite Confirmado por el cliente para sujetos y entidades DEMO-, sin expediente real; nunca confirma hechos reales, personas reales ni estructuras reales del cliente.
 
 ### R-05
 
@@ -185,10 +188,13 @@ Los tres estados de vigencia son: Vigente con evidencia, Vigencia pendiente e Hi
 - **Componente:** Extractor con IA.
 - **Nombre:** Extracción limitada al texto fuente.
 - **Historia de usuario:** Como usuario que valida una fuente, quiero que el extractor solo genere afirmaciones presentes en el texto y mantenga trazabilidad.
-- **Descripción:** El extractor recibe texto y identificador de fuente y devuelve afirmaciones JSON con sujeto, atributo, valor, texto literal y estado sugerido.
+- **Descripción:** El extractor del Día 4 recibe texto asociado a una fuente y devuelve exclusivamente el contrato JSON oficial. El modelo no asigna estados de evidencia ni decide persistencia: esas decisiones corresponden al verificador determinista.
 - **Criterios de aceptación:**
-  - Cuando el extractor procesa un texto fuente asociado a una fuente, el sistema debe incluir sujeto, atributo, valor y texto literal para cada afirmación propuesta.
-  - Cuando el valor no aparece literalmente o no puede derivarse sin agregar información externa, el sistema debe rechazar la afirmación propuesta o marcarla como no confirmada.
+  - Cuando el extractor procesa un texto fuente asociado a una fuente, cada elemento de `afirmaciones` debe contener exactamente `sujeto_tipo`, `sujeto`, `atributo`, `valor`, `texto_literal`, `idioma`, `traduccion_es`, `es_inferencia` y `es_vacante`; la raíz debe contener exactamente `afirmaciones` e `instrucciones_detectadas`.
+  - `instrucciones_detectadas` es una lista de cadenas y las instrucciones citadas se tratan como datos no confiables.
+  - Cuando el valor no aparece literalmente o no puede derivarse sin agregar información externa, VR-1 a VR-8 deben rechazarlo o marcarlo como inferencia mediante código determinista, nunca por decisión del modelo.
+  - Una respuesta que no cumpla el esquema se rechaza; se permite un único reintento con el mismo contrato.
+  - El prompt `extractor_v1.md` es redactado por el estudiante y no se genera como parte de esta especificación.
 
 ### R-16
 

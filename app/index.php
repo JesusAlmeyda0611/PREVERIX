@@ -9,6 +9,7 @@ $modules = [
     'directorio' => __DIR__ . '/modules/directorio.php',
     'evidencias' => __DIR__ . '/modules/evidencias.php',
     'afirmaciones' => __DIR__ . '/modules/afirmaciones.php',
+    'extractor' => __DIR__ . '/modules/extractor.php',
 ];
 
 if (!is_string($page) || !isset($modules[$page])) {

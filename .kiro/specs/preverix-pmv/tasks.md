@@ -120,7 +120,7 @@ El trabajo exclusivo del Día 3 abarca T-001, T-002, T-005 a T-016 y las tareas 
 - [ ] T-012
 
 - **Nombre:** Implementar el registro de fuentes.
-- **Descripción:** Crear formularios y servicios PHP para enlace o documento, autor, sección, origen, fecha de consulta, fecha de dato opcional y clasificación de fuente real/simulada.
+- **Descripción:** Crear formularios y servicios PHP para enlace o documento, autor, sección, origen, fecha de consulta, fecha de dato opcional, naturaleza real/simulada y clasificación de evidencia como oficial del cliente, declaración profesional o tercero.
 - **Requisitos relacionados:** R-01, R-04, R-06.
 - **Invariantes relacionados:** INV-1, INV-4, INV-5.
 - **Dependencias:** T-005, T-007.
@@ -156,7 +156,7 @@ El trabajo exclusivo del Día 3 abarca T-001, T-002, T-005 a T-016 y las tareas 
 - [ ] T-016
 
 - **Nombre:** Preparar la estructura visual común de la aplicación.
-- **Descripción:** Preparar navegación, presentación compartida y estructura HTML/CSS/JavaScript sin frameworks para las pantallas del diseño. La implementación detallada de las cuatro pantallas del Día 3 está en T-042.
+- **Descripción:** Preparar navegación, presentación compartida y estructura HTML/CSS/JavaScript sin frameworks para las pantallas del diseño. Las cuatro pantallas del Día 3 están en T-042; la pantalla de extracción del Día 4 se registra como tarea independiente.
 - **Requisitos relacionados:** R-09, R-10, R-11, R-12, R-17.
 - **Invariantes relacionados:** INV-1, INV-2, INV-3, INV-5, INV-6, INV-8.
 - **Dependencias:** T-011, T-013, T-015.
@@ -176,7 +176,7 @@ El trabajo exclusivo del Día 3 abarca T-001, T-002, T-005 a T-016 y las tareas 
 - [ ] T-018
 
 - **Nombre:** Implementar el contrato de entrada del extractor.
-- **Descripción:** Validar `fuente_id`, texto fuente e idioma antes de enviar la solicitud a Gemini.
+- **Descripción:** Validar fuente y texto fuente antes de enviar la solicitud; la salida respeta el contrato exacto del documento del Día 4.
 - **Requisitos relacionados:** R-03, R-15.
 - **Invariantes relacionados:** INV-1, INV-7.
 - **Dependencias:** T-017.
@@ -185,20 +185,20 @@ El trabajo exclusivo del Día 3 abarca T-001, T-002, T-005 a T-016 y las tareas 
 - [ ] T-019
 
 - **Nombre:** Implementar el contrato de salida del extractor.
-- **Descripción:** Validar sujeto, atributo, valor, texto literal y estado sugerido en la respuesta JSON de Gemini.
+- **Descripción:** Validar exactamente dos campos raíz (`afirmaciones`, `instrucciones_detectadas`) y nueve campos por afirmación, sin `fuente_id`, estado sugerido ni campos adicionales en la salida del modelo.
 - **Requisitos relacionados:** R-03, R-11, R-15.
 - **Invariantes relacionados:** INV-1, INV-5, INV-7.
 - **Dependencias:** T-018.
-- **Criterio de finalización verificable:** Toda salida contiene campos completos y asigna Sugerido por PREVERIX; no produce Confirmado por el cliente ni Validado por el usuario automáticamente.
+- **Criterio de finalización verificable:** Toda salida coincide con el esquema exacto; el modelo no asigna estados, los cuales se derivan mediante VR-1 a VR-8 en código determinista.
 
 - [ ] T-020
 
 - **Nombre:** Separar extracción y validación humana.
-- **Descripción:** Mantener las propuestas del extractor fuera de las afirmaciones confirmadas hasta que una acción humana las revise.
+- **Descripción:** Mantener la salida del modelo como propuesta no confiable hasta que el verificador determinista compruebe fuente, literal, reglas VR e idempotencia. La confirmación DEMO autorizada es solo para los casos simulados aislados definidos en R-04.
 - **Requisitos relacionados:** R-01, R-11, R-15.
 - **Invariantes relacionados:** INV-1, INV-5.
 - **Dependencias:** T-013, T-019.
-- **Criterio de finalización verificable:** Gemini puede crear propuestas almacenadas separadamente, pero no crea hechos confirmados ni modifica fuentes.
+- **Criterio de finalización verificable:** Gemini no define estados ni modifica datos; únicamente resultados aprobados por código se guardan mediante procedimiento transaccional y conservan la marca DEMO cuando corresponda.
 
 - [ ] T-021
 
@@ -214,7 +214,7 @@ El trabajo exclusivo del Día 3 abarca T-001, T-002, T-005 a T-016 y las tareas 
 - [ ] T-022
 
 - **Nombre:** Implementar el servidor MCP Python de solo lectura.
-- **Descripción:** Exponer consultas autorizadas a expedientes, directorio y evidencias sin operaciones de escritura.
+- **Descripción:** Exponer exclusivamente consultas predefinidas `buscar_cargos` y `ver_afirmaciones`, sin operaciones de escritura ni SQL arbitrario.
 - **Requisitos relacionados:** R-14, R-17, R-18.
 - **Invariantes relacionados:** INV-1, INV-5.
 - **Dependencias:** T-013, T-015.
@@ -442,14 +442,99 @@ El trabajo exclusivo del Día 3 abarca T-001, T-002, T-005 a T-016 y las tareas 
 - **Dependencias:** T-043, T-044, T-045.
 - **Criterio de finalización verificable:** La grabación muestra la aplicación real y las cinco pruebas dentro de tres minutos; preparar el material no equivale a publicar o entregar el video.
 
+## FASE 8. Preparación e implementación del Día 4
+
+Las tareas de esta fase se evalúan individualmente contra sus criterios verificables. El extractor, el verificador y el servidor MCP están implementados; los resultados E1–E5 fueron confirmados por el usuario y están documentados en `docs/pruebas-dia4.md`. La falta de capturas/logs originales en el repositorio, la instalación aislada pendiente y la ausencia de una consulta reciente de cuentas/grants impiden considerar completadas tareas cuyos criterios exigen esa evidencia. La ejecución de E1–E5 no certifica por sí sola una instalación nueva.
+
+- [ ] T-047
+
+- **Nombre:** Actualizar contratos y arquitectura del Día 4.
+- **Descripción:** Alinear steering y especificaciones con el contrato JSON exacto, VR-1 a VR-8, pantalla de extracción, persistencia transaccional y MCP de solo lectura, preservando requisitos, invariantes y los seis componentes.
+- **Requisitos relacionados:** R-03, R-04, R-07, R-15.
+- **Invariantes relacionados:** INV-1 a INV-8.
+- **Dependencias:** Ninguna.
+- **Criterio de finalización verificable:** Contratos, diagramas, reglas y decisión de clasificación de fuentes son coherentes y no afirman integraciones o pruebas aún no realizadas.
+
+- [ ] T-048
+
+- **Nombre:** Preparar migración y fuentes del Día 4.
+- **Descripción:** Ampliar esquema de forma aditiva para clasificar fuentes independientemente de su naturaleza, conservar trazabilidad literal, inferencias, vacantes, descartes VR e idempotencia. Preparar solo las tres fuentes DEMO-F-A, DEMO-F-B y DEMO-F-C.
+- **Requisitos relacionados:** R-01, R-02, R-04, R-06, R-07, R-12, R-15.
+- **Invariantes relacionados:** INV-1 a INV-8.
+- **Dependencias:** T-047.
+- **Criterio de finalización verificable:** La migración no elimina ni sobrescribe tablas, afirmaciones, correcciones o versiones; los scripts son compatibles con MariaDB 10.4.32; fuentes de Día 4 no incluyen afirmaciones anticipadas y tienen identificadores generados por la base.
+
+- [ ] T-049
+
+- **Nombre:** Implementar persistencia transaccional de extracción.
+- **Descripción:** Implementar procedimientos de verificación/persistencia con permisos mínimos, creación atómica de entidades, relaciones, afirmaciones y su trazabilidad. P4 continúa corrigiendo mediante `registrar_version_afirmacion`.
+- **Requisitos relacionados:** R-01, R-02, R-04, R-12, R-15.
+- **Invariantes relacionados:** INV-1 a INV-6, INV-8.
+- **Dependencias:** T-048.
+- **Criterio de finalización verificable:** Un error revierte el lote de una afirmación; ejecuciones repetidas de sujeto, atributo, valor y fuente no crean duplicados; la cuenta PHP carece de DML directo sobre `afirmaciones` y `afirmacion_fuente`.
+
+- [ ] T-050
+
+- **Nombre:** Redactar prompt extractor del estudiante.
+- **Descripción:** El estudiante redacta y versiona `extractor_v1.md` a partir del documento oficial; no se genera automáticamente como parte de PREVERIX.
+- **Requisitos relacionados:** R-03, R-15.
+- **Invariantes relacionados:** INV-7.
+- **Dependencias:** T-047.
+- **Criterio de finalización verificable:** Prompt redactado por el estudiante solicita exclusivamente el contrato oficial y trata el texto fuente como dato no confiable.
+
+- [ ] T-051
+
+- **Nombre:** Integrar extractor y pantalla de extracción.
+- **Descripción:** Crear la pantalla del cuarto componente, integrar API Gemini mediante JSON estructurado, mostrar errores y permitir un solo reintento por esquema inválido.
+- **Requisitos relacionados:** R-03, R-15.
+- **Invariantes relacionados:** INV-1, INV-7.
+- **Dependencias:** T-049, T-050.
+- **Criterio de finalización verificable:** La pantalla muestra fuente, salida validada, instrucciones detectadas y marcas DEMO; no presenta resultados de Gemini como hechos ni continúa si el segundo intento falla.
+
+- [ ] T-052
+
+- **Nombre:** Implementar verificador determinista VR.
+- **Descripción:** Implementar las ocho reglas VR-1 a VR-8 en PHP antes de persistir, incluidos validación exacta del JSON, literal, traducción, estados, separación de entidades, inyecciones, vacantes y clasificación simulada.
+- **Requisitos relacionados:** R-01, R-02, R-03, R-04, R-07, R-15.
+- **Invariantes relacionados:** INV-1 a INV-8.
+- **Dependencias:** T-047, T-049, T-051.
+- **Criterio de finalización verificable:** Cada regla tiene casos positivos y negativos; ningún estado ni persistencia depende de una decisión del modelo.
+
+- [ ] T-053
+
+- **Nombre:** Implementar servidor MCP de solo lectura.
+- **Descripción:** Implementar servidor Python con cuenta separada de `root` y PHP, privilegio SELECT y únicamente las herramientas `buscar_cargos` y `ver_afirmaciones`.
+- **Requisitos relacionados:** R-14, R-17, R-18.
+- **Invariantes relacionados:** INV-1, INV-5, INV-8.
+- **Dependencias:** T-048.
+- **Criterio de finalización verificable:** La cuenta no escribe y el servidor no acepta SQL arbitrario; los resultados distinguen fuentes y entidades simuladas.
+
+- [ ] T-054
+
+- **Nombre:** Ejecutar y documentar pruebas E1-E5.
+- **Descripción:** Ejecutar cada prueba oficial con las fuentes del Día 4 en un entorno autorizado y registrar evidencia reproducible, límites y resultados sin inventar observaciones.
+- **Requisitos relacionados:** R-01, R-02, R-03, R-04, R-07, R-15.
+- **Invariantes relacionados:** INV-1 a INV-8.
+- **Dependencias:** T-051, T-052, T-053.
+- **Criterio de finalización verificable:** E1-E5 se documentan individualmente con resultado, evidencia y criterio de aceptación; la fuente del resultado y los límites de reproducción quedan explícitos. Los resultados finales se confirmaron por el usuario y están descritos en `docs/pruebas-dia4.md`; no se conservan capturas/logs originales en el repositorio, por lo que la tarea permanece sin marcar hasta adjuntar evidencia reproducible.
+
+- [ ] T-055
+
+- **Nombre:** Aplicar migración con respaldo y autorización.
+- **Descripción:** Aplicar la migración aditiva a la base autorizada solo después de respaldo verificable y autorización expresa; no volver a importar seed ni eliminar/recrear la base.
+- **Requisitos relacionados:** R-01, R-04, R-12, R-15.
+- **Invariantes relacionados:** INV-1, INV-4, INV-6.
+- **Dependencias:** T-048.
+- **Criterio de finalización verificable:** Se conserva el historial previo, se valida el esquema resultante y se registra evidencia antes/después; esta tarea no está realizada por el mero hecho de crear el archivo SQL.
+
 ## Matriz de cobertura de requisitos
 
 | Requisito | Tareas principales |
 |---|---|
 | R-01 | T-005, T-006, T-012, T-013, T-039, T-040, T-042, T-043 |
 | R-02 | T-005, T-006, T-014, T-015, T-039, T-040, T-042, T-043 |
-| R-03 | T-017, T-018, T-019, T-021 |
-| R-04 | T-008, T-012, T-013, T-040, T-042, T-043 |
+| R-03 | T-017, T-018, T-019, T-021, T-047, T-050, T-051, T-052 |
+| R-04 | T-008, T-012, T-013, T-040, T-042, T-043, T-047, T-048, T-049, T-052 |
 | R-05 | T-005, T-006, T-013, T-025, T-036, T-039, T-040 |
 | R-06 | T-007, T-008, T-012, T-039, T-040, T-042 |
 | R-07 | T-010, T-023, T-035, T-039, T-040, T-042, T-043 |
@@ -460,7 +545,7 @@ El trabajo exclusivo del Día 3 abarca T-001, T-002, T-005 a T-016 y las tareas 
 | R-12 | T-009, T-013, T-034, T-039, T-042, T-043 |
 | R-13 | T-024, T-025, T-026 |
 | R-14 | T-005, T-006, T-013, T-027, T-028, T-029 |
-| R-15 | T-017, T-018, T-019, T-020, T-036 |
+| R-15 | T-017, T-018, T-019, T-020, T-036, T-047, T-048, T-049, T-050, T-051, T-052, T-054 |
 | R-16 | T-024, T-028, T-040 |
 | R-17 | T-015, T-022, T-023, T-028, T-042 |
 | R-18 | T-005, T-006, T-013, T-022, T-027, T-029 |

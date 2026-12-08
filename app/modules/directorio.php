@@ -1,10 +1,14 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/services/OrganizationScope.php';
+
 $pageTitle = 'Directorio';
 $connectionError = null;
 $expediente = null;
 $organizacion = null;
+$organizacionesDisponibles = [];
+$organizacionId = null;
 $cargosById = [];
 $personasById = [];
 $featuredEvidence = [];
@@ -29,20 +33,41 @@ $vigencyClassMap = [
 try {
     $pdo = require dirname(__DIR__) . '/config/database.php';
 
-    $expedienteQuery = $pdo->prepare(
-        'SELECT expediente_id, organizacion_id
+    $defaultExpedienteQuery = $pdo->query(
+        'SELECT organizacion_id
          FROM expedientes
          ORDER BY expediente_id ASC
          LIMIT 1'
     );
-    $expedienteQuery->execute();
-    $expediente = $expedienteQuery->fetch() ?: null;
+    $defaultExpediente = $defaultExpedienteQuery->fetch() ?: null;
 
-    if ($expediente !== null) {
-        $organizacionId = (int) $expediente['organizacion_id'];
+    $organizacionesQuery = $pdo->query(
+        'SELECT organizacion_id, razon_social, nombre_comercial, es_simulada
+         FROM organizaciones
+         ORDER BY razon_social, organizacion_id'
+    );
+    $organizacionesDisponibles = $organizacionesQuery->fetchAll();
 
+    $organizacionIds = array_map(
+        static fn (array $row): int => (int) $row['organizacion_id'],
+        $organizacionesDisponibles
+    );
+
+    $organizacionSolicitada = filter_input(INPUT_GET, 'organizacion_id', FILTER_VALIDATE_INT);
+    if ($organizacionSolicitada !== false
+        && $organizacionSolicitada !== null
+        && in_array((int) $organizacionSolicitada, $organizacionIds, true)
+    ) {
+        $organizacionId = (int) $organizacionSolicitada;
+    } elseif ($defaultExpediente !== null) {
+        $organizacionId = (int) $defaultExpediente['organizacion_id'];
+    } elseif ($organizacionesDisponibles !== []) {
+        $organizacionId = (int) $organizacionesDisponibles[0]['organizacion_id'];
+    }
+
+    if ($organizacionId !== null) {
         $organizacionQuery = $pdo->prepare(
-            'SELECT organizacion_id, razon_social, nombre_comercial
+            'SELECT organizacion_id, razon_social, nombre_comercial, es_simulada
              FROM organizaciones
              WHERE organizacion_id = :organizacion_id'
         );
@@ -50,7 +75,25 @@ try {
         $organizacion = $organizacionQuery->fetch() ?: null;
 
         if ($organizacion === null) {
-            throw new RuntimeException('El expediente no tiene una organización disponible.');
+            throw new RuntimeException('La organización seleccionada no está disponible.');
+        }
+
+        $expedienteQuery = $pdo->prepare(
+            'SELECT expediente_id, organizacion_id
+             FROM expedientes
+             WHERE organizacion_id = :organizacion_id
+             ORDER BY expediente_id ASC
+             LIMIT 1'
+        );
+        $expedienteQuery->execute([':organizacion_id' => $organizacionId]);
+        $expediente = $expedienteQuery->fetch() ?: null;
+        if ($expediente !== null && (int) $expediente['organizacion_id'] !== $organizacionId) {
+            throw new RuntimeException('El expediente consultado no corresponde a la organización seleccionada.');
+        }
+
+        $organizationIsSimulated = (int) $organizacion['es_simulada'];
+        if (!in_array($organizationIsSimulated, [0, 1], true)) {
+            throw new RuntimeException('La organización seleccionada tiene una clasificación de naturaleza inválida.');
         }
 
         $cargosQuery = $pdo->prepare(
@@ -85,15 +128,35 @@ try {
              LEFT JOIN vinculos AS vinculo
                 ON vinculo.cargo_id = cargo.cargo_id
                AND vinculo.organizacion_id = :organizacion_id
+               AND EXISTS (
+                    SELECT 1
+                    FROM personas AS persona_scope
+                    WHERE persona_scope.persona_id = vinculo.persona_id
+                      AND persona_scope.es_simulada = :cargo_link_persona_es_simulada
+               )
+               AND EXISTS (
+                    SELECT 1
+                    FROM fuentes AS fuente_scope
+                    WHERE fuente_scope.fuente_id = vinculo.fuente_id
+                      AND fuente_scope.es_simulada = :cargo_link_fuente_es_simulada
+               )
              LEFT JOIN personas AS persona
                 ON persona.persona_id = vinculo.persona_id
              LEFT JOIN organizaciones AS organizacion
                 ON organizacion.organizacion_id = vinculo.organizacion_id
              LEFT JOIN fuentes AS vinculo_fuente
                 ON vinculo_fuente.fuente_id = vinculo.fuente_id
+             WHERE ' . OrganizationScope::cargoPredicate() . '
              ORDER BY cargo.familia_funcional, cargo.nivel, cargo.cargo_id, persona.persona_id'
         );
-        $cargosQuery->execute([':organizacion_id' => $organizacionId]);
+        $cargosQuery->execute(array_merge(
+            [':organizacion_id' => $organizacionId],
+            OrganizationScope::cargoParameters($organizacionId, $organizationIsSimulated),
+            [
+                ':cargo_link_persona_es_simulada' => $organizationIsSimulated,
+                ':cargo_link_fuente_es_simulada' => $organizationIsSimulated,
+            ]
+        ));
 
         foreach ($cargosQuery->fetchAll() as $row) {
             $cargoId = (int) $row['cargo_id'];
@@ -165,15 +228,38 @@ try {
              LEFT JOIN vinculos AS vinculo
                 ON vinculo.persona_id = persona.persona_id
                AND vinculo.organizacion_id = :organizacion_id
+               AND EXISTS (
+                    SELECT 1
+                    FROM fuentes AS fuente_scope
+                    WHERE fuente_scope.fuente_id = vinculo.fuente_id
+                      AND fuente_scope.es_simulada = :persona_link_fuente_es_simulada
+               )
+               AND (
+                    vinculo.cargo_id IS NULL
+                    OR EXISTS (
+                        SELECT 1
+                        FROM cargos AS cargo_scope
+                        WHERE cargo_scope.cargo_id = vinculo.cargo_id
+                          AND cargo_scope.es_simulado = :persona_link_cargo_es_simulado
+                    )
+               )
              LEFT JOIN organizaciones AS organizacion
                 ON organizacion.organizacion_id = vinculo.organizacion_id
              LEFT JOIN cargos AS cargo
                 ON cargo.cargo_id = vinculo.cargo_id
              LEFT JOIN fuentes AS vinculo_fuente
                 ON vinculo_fuente.fuente_id = vinculo.fuente_id
+             WHERE ' . OrganizationScope::personPredicate() . '
              ORDER BY persona.persona_id, vinculo.vinculo_id'
         );
-        $personasQuery->execute([':organizacion_id' => $organizacionId]);
+        $personasQuery->execute(array_merge(
+            [':organizacion_id' => $organizacionId],
+            OrganizationScope::personParameters($organizacionId, $organizationIsSimulated),
+            [
+                ':persona_link_fuente_es_simulada' => $organizationIsSimulated,
+                ':persona_link_cargo_es_simulado' => $organizationIsSimulated,
+            ]
+        ));
 
         foreach ($personasQuery->fetchAll() as $row) {
             $personaId = (int) $row['persona_id'];
@@ -233,12 +319,18 @@ try {
                 fuente.enlace_o_documento,
                 asociacion.resultado_revision_independencia
              FROM afirmaciones AS afirmacion
+             INNER JOIN organizaciones AS organizacion_afirmacion
+                ON organizacion_afirmacion.organizacion_id = afirmacion.organizacion_id
+             INNER JOIN fuentes AS fuente_principal
+                ON fuente_principal.fuente_id = afirmacion.fuente_id
              INNER JOIN afirmacion_fuente AS asociacion
                 ON asociacion.afirmacion_id = afirmacion.afirmacion_id
              INNER JOIN fuentes AS fuente
                 ON fuente.fuente_id = asociacion.fuente_id
              WHERE afirmacion.organizacion_id = :organizacion_id
                AND afirmacion.cargo_id IS NOT NULL
+               AND fuente_principal.es_simulada = organizacion_afirmacion.es_simulada
+               AND fuente.es_simulada = organizacion_afirmacion.es_simulada
              ORDER BY afirmacion.cargo_id, afirmacion.version, afirmacion.afirmacion_id, fuente.fuente_id'
         );
         $afirmacionesQuery->execute([':organizacion_id' => $organizacionId]);
@@ -295,6 +387,10 @@ try {
                 fuente.enlace_o_documento,
                 asociacion.resultado_revision_independencia
              FROM afirmaciones AS afirmacion
+             INNER JOIN organizaciones AS organizacion_afirmacion
+                ON organizacion_afirmacion.organizacion_id = afirmacion.organizacion_id
+             INNER JOIN fuentes AS fuente_principal
+                ON fuente_principal.fuente_id = afirmacion.fuente_id
              INNER JOIN afirmacion_fuente AS asociacion
                 ON asociacion.afirmacion_id = afirmacion.afirmacion_id
              INNER JOIN fuentes AS fuente
@@ -302,6 +398,8 @@ try {
              WHERE afirmacion.organizacion_id = :organizacion_id
                AND afirmacion.es_historico = 0
                AND afirmacion.estado_evidencia IN (:estado_confirmado, :estado_sugerido)
+               AND fuente_principal.es_simulada = organizacion_afirmacion.es_simulada
+               AND fuente.es_simulada = organizacion_afirmacion.es_simulada
              ORDER BY afirmacion.estado_evidencia, afirmacion.afirmacion_id, fuente.fuente_id'
         );
         $evidenciaDestacadaQuery->execute([
@@ -342,10 +440,26 @@ try {
 
         $vinculosQuery = $pdo->prepare(
             'SELECT COUNT(*) AS total
-             FROM vinculos
-             WHERE organizacion_id = :organizacion_id'
+             FROM vinculos AS vinculo
+             INNER JOIN organizaciones AS organizacion
+                ON organizacion.organizacion_id = vinculo.organizacion_id
+             INNER JOIN personas AS persona
+                ON persona.persona_id = vinculo.persona_id
+             INNER JOIN fuentes AS fuente
+                ON fuente.fuente_id = vinculo.fuente_id
+             LEFT JOIN cargos AS cargo
+                ON cargo.cargo_id = vinculo.cargo_id
+             WHERE vinculo.organizacion_id = :organizacion_id
+               AND persona.es_simulada = :persona_es_simulada
+               AND fuente.es_simulada = :fuente_es_simulada
+               AND (vinculo.cargo_id IS NULL OR cargo.es_simulado = :cargo_es_simulado)'
         );
-        $vinculosQuery->execute([':organizacion_id' => $organizacionId]);
+        $vinculosQuery->execute([
+            ':organizacion_id' => $organizacionId,
+            ':persona_es_simulada' => $organizationIsSimulated,
+            ':fuente_es_simulada' => $organizationIsSimulated,
+            ':cargo_es_simulado' => $organizationIsSimulated,
+        ]);
         $linkCount = (int) $vinculosQuery->fetchColumn();
     }
 } catch (RuntimeException $exception) {
@@ -357,10 +471,22 @@ try {
 
 $cargos = array_values($cargosById);
 $personas = array_values($personasById);
-$familias = array_values(array_unique(array_column($cargos, 'familia_funcional')));
-$niveles = array_values(array_unique(array_column($cargos, 'nivel')));
-sort($familias, SORT_NATURAL | SORT_FLAG_CASE);
-sort($niveles, SORT_NATURAL | SORT_FLAG_CASE);
+$buildFilterOptions = static function (array $values): array {
+    $options = [];
+    foreach ($values as $value) {
+        $filterValue = $value === null ? 'N:' : 'V:' . (string) $value;
+        $options[$filterValue] = [
+            'value' => $filterValue,
+            'label' => $value === null ? 'No consignado' : (string) $value,
+        ];
+    }
+
+    $options = array_values($options);
+    usort($options, static fn (array $left, array $right): int => strnatcasecmp($left['label'], $right['label']));
+    return $options;
+};
+$familias = $buildFilterOptions(array_column($cargos, 'familia_funcional'));
+$niveles = $buildFilterOptions(array_column($cargos, 'nivel'));
 
 require dirname(__DIR__) . '/includes/header.php';
 ?>
@@ -368,15 +494,43 @@ require dirname(__DIR__) . '/includes/header.php';
     <div>
         <div class="eyebrow">P2 · DIRECTORIO</div>
         <h1>Directorio</h1>
-        <p>Consulta cargos, personas y vínculos registrados para el expediente.</p>
+        <p>Consulta cargos, personas y vínculos registrados para la organización seleccionada.</p>
     </div>
-    <?php if ($expediente !== null): ?>
+    <?php if ($expediente !== null && $organizacionId === (int) $expediente['organizacion_id']): ?>
         <div class="record-chip">
             <span class="record-chip-label">EXPEDIENTE</span>
             <strong>#<?= e((int) $expediente['expediente_id']) ?></strong>
         </div>
     <?php endif; ?>
 </section>
+
+<?php if ($connectionError === null && count($organizacionesDisponibles) > 1): ?>
+    <section class="directory-filter-card" aria-label="Seleccionar organización">
+        <form method="get" action="index.php" class="directory-filter-grid">
+            <input type="hidden" name="page" value="directorio">
+            <div class="directory-filter-group">
+                <label for="directory-organization">Organización consultada</label>
+                <select id="directory-organization" name="organizacion_id">
+                    <?php foreach ($organizacionesDisponibles as $organizacionDisponible): ?>
+                        <?php
+                        $organizacionDisponibleId = (int) $organizacionDisponible['organizacion_id'];
+                        $organizacionDisponibleNombre = $organizacionDisponible['nombre_comercial']
+                            ?: $organizacionDisponible['razon_social'];
+                        ?>
+                        <option value="<?= e($organizacionDisponibleId) ?>"
+                            <?= $organizacionId === $organizacionDisponibleId ? 'selected' : '' ?>>
+                            <?= e((string) $organizacionDisponibleNombre) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="directory-filter-group">
+                <span class="directory-record-meta">Los vínculos y las afirmaciones se consultan por separado para cada organización.</span>
+                <button class="button button-primary" type="submit">Consultar organización</button>
+            </div>
+        </form>
+    </section>
+<?php endif; ?>
 
 <?php if ($connectionError !== null): ?>
     <section class="empty-state" role="alert">
@@ -385,7 +539,7 @@ require dirname(__DIR__) . '/includes/header.php';
         <p><?= e($connectionError) ?></p>
         <p class="muted">No se muestran datos de ejemplo como sustituto de los registros reales.</p>
     </section>
-<?php elseif ($expediente === null || $organizacion === null): ?>
+<?php elseif ($organizacion === null): ?>
     <section class="empty-state" role="status">
         <div class="empty-icon" aria-hidden="true">—</div>
         <h2>No hay un expediente disponible</h2>
@@ -412,7 +566,7 @@ require dirname(__DIR__) . '/includes/header.php';
 
     <div class="directory-disclaimer">
         <strong>Datos de demostración identificados</strong>
-        <p>Los registros SIMULADO/DEMO- son ficticios y no afirman que esas personas trabajen en la organización del expediente. La falta de un vínculo o cargo registrado no demuestra que una persona o cargo no exista.</p>
+        <p>Los registros SIMULADO/DEMO- son ficticios y no afirman que esas personas trabajen en la organización consultada. La falta de un vínculo o cargo registrado no demuestra que una persona o cargo no exista.</p>
     </div>
 
     <section class="directory-filter-card" data-directory-filters>
@@ -433,7 +587,7 @@ require dirname(__DIR__) . '/includes/header.php';
                 <select id="directory-family">
                     <option value="">Todas las familias</option>
                     <?php foreach ($familias as $familia): ?>
-                        <option value="<?= e((string) $familia) ?>"><?= e((string) $familia) ?></option>
+                        <option value="<?= e($familia['value']) ?>"><?= e($familia['label']) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -442,7 +596,7 @@ require dirname(__DIR__) . '/includes/header.php';
                 <select id="directory-level">
                     <option value="">Todos los niveles</option>
                     <?php foreach ($niveles as $nivel): ?>
-                        <option value="<?= e((string) $nivel) ?>"><?= e((string) $nivel) ?></option>
+                        <option value="<?= e($nivel['value']) ?>"><?= e($nivel['label']) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -515,8 +669,8 @@ require dirname(__DIR__) . '/includes/header.php';
                     ?>
                     <tr data-directory-cargo
                         data-search="<?= e($searchText) ?>"
-                        data-family="<?= e((string) $cargo['familia_funcional']) ?>"
-                        data-level="<?= e((string) $cargo['nivel']) ?>"
+                        data-family="<?= e($cargo['familia_funcional'] === null ? 'N:' : 'V:' . (string) $cargo['familia_funcional']) ?>"
+                        data-level="<?= e($cargo['nivel'] === null ? 'N:' : 'V:' . (string) $cargo['nivel']) ?>"
                         data-assertion-pairs="<?= e(implode('||', $assertionPairs)) ?>">
                         <td>
                             <div class="directory-record-title"><?= e((string) $cargo['titulo_original']) ?></div>
@@ -528,7 +682,7 @@ require dirname(__DIR__) . '/includes/header.php';
                                 <span class="directory-identifier"><?= e((string) $cargo['identificador_visible']) ?></span>
                             <?php endif; ?>
                             <a class="button button-secondary directory-detail-link"
-                               href="index.php?page=evidencias&amp;tipo=cargo&amp;id=<?= e($cargo['cargo_id']) ?>">
+                               href="index.php?page=evidencias&amp;tipo=cargo&amp;id=<?= e($cargo['cargo_id']) ?>&amp;organizacion_id=<?= e($organizacionId) ?>">
                                 Ver detalle con evidencia
                             </a>
                             <?php if ($cargo['traduccion_titulo'] !== null && $cargo['traduccion_titulo'] !== ''): ?>
@@ -554,8 +708,8 @@ require dirname(__DIR__) . '/includes/header.php';
                             <?php endif; ?>
                         </td>
                         <td>
-                            <span class="directory-family"><?= e((string) $cargo['familia_funcional']) ?></span>
-                            <span class="directory-level"><?= e((string) $cargo['nivel']) ?></span>
+                            <span class="directory-family"><?= $cargo['familia_funcional'] === null ? 'No consignado' : e((string) $cargo['familia_funcional']) ?></span>
+                            <span class="directory-level"><?= $cargo['nivel'] === null ? 'No consignado' : e((string) $cargo['nivel']) ?></span>
                         </td>
                         <td>
                             <span class="relevance-not-recorded">No registrada</span>
@@ -708,7 +862,7 @@ require dirname(__DIR__) . '/includes/header.php';
                         <p class="person-no-role-note">Sin cargo conocido en los vínculos registrados.</p>
                     <?php endif; ?>
                     <a class="button button-secondary directory-detail-link"
-                       href="index.php?page=evidencias&amp;tipo=persona&amp;id=<?= e($persona['persona_id']) ?>">
+                       href="index.php?page=evidencias&amp;tipo=persona&amp;id=<?= e($persona['persona_id']) ?>&amp;organizacion_id=<?= e($organizacionId) ?>">
                         Ver detalle con evidencia
                     </a>
                 </article>

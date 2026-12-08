@@ -1,6 +1,7 @@
 # Secretos y variables de entorno
 .env
 .env.*
+!.env.example
 *.key
 *.pem
 *.p12
@@ -50,6 +51,11 @@ __pycache__/
 *.swp
 *.swo
 *.bak
+*.backup
+*.sql.bak
+*.sql.backup
+*.sql~
+*.dump
 *.orig
 *~
 ~$*
@@ -63,6 +69,7 @@ logs/
 
 # Documentos originales del reto (no incluir en el repositorio público)
 /docs/Reto-PREVERIX-Dia3.docx
+/docs/Reto-PREVERIX-Dia4.docx
 /docs/*.docx
 /docs/*.DOCX
 /docs/**/*.docx

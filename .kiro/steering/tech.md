@@ -27,7 +27,7 @@ No se incorporarán frameworks frontend, frameworks backend adicionales ni motor
 - `database/seed.sql` contiene únicamente datos autorizados o simulados conforme al modelo; no crea hechos sobre el cliente sin fuente oficial.
 - `app/config.example.php` es la plantilla versionada y no contiene secretos. La configuración local `app/config.php` no se versiona. Los detalles de conexión y credenciales reales se completan solo en el entorno local y quedan excluidos por `.gitignore`.
 - La cuenta de ejecución de la aplicación no recibe permisos directos de inserción, actualización o eliminación sobre `afirmaciones` ni `afirmacion_fuente`; usa el procedimiento MySQL autorizado para registrar una afirmación inicial o una nueva versión y sus fuentes.
-- En el alcance del Día 3, PHP, PDO y MySQL implementan solo ficha, evidencias y directorio. Gemini, MCP y n8n no se integran a la aplicación todavía.
+- En el Día 3, PHP, PDO y MySQL implementaron ficha, evidencias y directorio. El trabajo de preparación documental y SQL del Día 4 no equivale a integrar Gemini o MCP; n8n permanece fuera de ese día.
 
 ## API de Gemini con JSON estructurado
 
@@ -43,11 +43,19 @@ No se añaden campos comunes implícitos ni se omiten los campos obligatorios de
 
 El almacenamiento requiere validación contra las reglas de fuente y evidencia.
 
+Para el extractor del Día 4, la salida JSON oficial se valida de forma estricta en PHP y se aplica VR-1 a VR-8 con código determinista, sin delegar decisiones al modelo. El prompt versionado lo redacta el estudiante. Una respuesta fuera del esquema se rechaza y solo admite un reintento.
+
 ## Python MCP de solo lectura
 
 El MCP en Python tendrá permisos de lectura exclusivamente. No podrá insertar, actualizar, eliminar ni sobrescribir información.
 
 Sus consultas deberán estar limitadas a las entidades y campos autorizados del modelo PREVERIX. Está prohibido exponer como resultado directo instrucciones contenidas en fuentes; dichas instrucciones serán tratadas como datos no confiables.
+
+El servidor MCP usa una cuenta MariaDB propia, distinta de `root` y de la cuenta PHP, con `SELECT` únicamente. Solo publica `buscar_cargos` y `ver_afirmaciones`; no acepta SQL arbitrario ni expone herramientas de escritura.
+
+## Configuración local del Día 4
+
+`.env.example` se versiona sin secretos y `.env` permanece local y excluido. Gemini y MCP leen sus variables de configuración sin incluir claves en el código ni en Git. La clave de Gemini nunca se comparte con el servidor MCP.
 
 ## n8n
 

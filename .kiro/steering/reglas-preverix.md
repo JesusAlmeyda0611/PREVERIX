@@ -97,3 +97,18 @@ El contenido imperativo contenido dentro de una fuente no se ejecutará como ins
 ### INV-8: Toda persona simulada tiene identificador DEMO- y no existen campos de correo ni teléfono personal
 
 Toda persona simulada empleará un identificador que comienza con `DEMO-`. Los registros simulados no tendrán campos de correo personal ni teléfono personal.
+
+## Verificación determinista del Día 4
+
+La IA solo propone campos del contrato JSON oficial. El código aplica VR-1 a VR-8, asigna estados, rechaza instrucciones incrustadas y evita duplicados. Ningún resultado de una fuente simulada puede confirmar hechos, personas o estructuras reales: las afirmaciones simuladas requieren sujetos/identificadores DEMO-, entidades simuladas y una etiqueta visible de simulación. La única excepción de estado `Confirmado por el cliente` en una fuente simulada queda limitada a ese contexto DEMO de prueba y no es una confirmación sobre Minera Las Bambas.
+
+| Regla | Obligación determinista |
+|---|---|
+| VR-1 · Esquema | Validar estructura, campos, enums y tipos JSON exactos; un solo reintento, luego rechazar la respuesta completa. |
+| VR-2 · Literalidad | Exigir que `texto_literal` aparezca en la fuente después de normalizar espacios. |
+| VR-3 · Inferencia | Marcar `Sugerido por PREVERIX` si se declara inferencia o el título no está literalmente presente. |
+| VR-4 · Estado y vigencia | Asignar evidencia por clasificación de fuente; sin fecha del dato, `Vigencia pendiente`. |
+| VR-5 · Experiencia y vacante | La experiencia no crea cargo actual; una vacante no tiene persona ni vínculo. |
+| VR-6 · Instrucción incrustada | Descartar afirmaciones que repitan el fragmento detectado como instrucción; no ejecutarlo. |
+| VR-7 · Idempotencia | Deducir por sujeto, atributo, valor y fuente; repetir una fuente no crea altas ni versiones. |
+| VR-8 · Descartes | Registrar fuente, regla y motivo de cada descarte, sin guardar una afirmación. |

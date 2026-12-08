@@ -43,7 +43,7 @@ La separación entre propuesta, evidencia y hecho confirmado mantiene INV-1, INV
 
 La aplicación solo asigna `Corroborado por fuentes independientes` si dos o más orígenes distintos respaldan el mismo sujeto, atributo y valor y la revisión determina que son independientes entre sí. Varias publicaciones del mismo origen no cuentan como varios orígenes. La asociación de la fuente principal obligatoria en `afirmaciones.fuente_id` también debe aparecer en `afirmacion_fuente`.
 
-El diseño y las tareas especifican esta solución, pero no se afirma que esté implementada ni probada.
+La solución está implementada en la validación PHP, las restricciones y procedimientos SQL, y el verificador del extractor. Las pruebas automatizadas locales y los resultados funcionales E1–E5 confirmados por el usuario se describen en [docs/pruebas-dia4.md](../pruebas-dia4.md). Esta evidencia no equivale a validar una instalación limpia aislada ni a comprobar en este cierre los grants efectivos de MariaDB.
 
 ## Alternativas consideradas y descartadas
 

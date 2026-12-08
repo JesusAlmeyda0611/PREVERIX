@@ -5,6 +5,8 @@ USE preverix_db;
 
 INSERT INTO organizaciones (
     organizacion_id,
+    identificador_visible,
+    es_simulada,
     razon_social,
     nombre_comercial,
     alias_es,
@@ -12,11 +14,22 @@ INSERT INTO organizaciones (
     dominio_oficial
 ) VALUES (
     1,
+    NULL,
+    0,
     'Minera Las Bambas S.A.',
     'Las Bambas',
     'Las Bambas',
     'Las Bambas',
     'www.lasbambas.com'
+), (
+    2,
+    'DEMO-ORG-DIA4',
+    1,
+    'Organización demostrativa PREVERIX',
+    NULL,
+    NULL,
+    NULL,
+    NULL
 );
 
 -- Las fuentes 1, 2, 8 y 9 son oficiales de la organizacion objetivo.
@@ -25,6 +38,7 @@ INSERT INTO fuentes (
     fuente_id,
     identificador_visible,
     tipo_fuente,
+    clasificacion_evidencia,
     es_simulada,
     enlace_o_documento,
     autor,
@@ -37,6 +51,7 @@ INSERT INTO fuentes (
     1,
     NULL,
     'Oficial de la organización',
+    'Oficial del cliente',
     0,
     'Título: Conociendo a Las Bambas. URL: https://www.lasbambas.com/seccion-acerca-de-las-bambas-conociendo-a-las-bambas',
     'Las Bambas',
@@ -49,6 +64,7 @@ INSERT INTO fuentes (
     2,
     NULL,
     'Oficial de la organización',
+    'Oficial del cliente',
     0,
     'Título: Proveedores. URL: https://www.lasbambas.com/proveedores',
     'Las Bambas',
@@ -63,6 +79,7 @@ INSERT INTO fuentes (
     3,
     NULL,
     'Pública de terceros',
+    'Tercero',
     0,
     'Título: Las Bambas. URL: https://www.mmg.com/operations/las-bambas/',
     'MMG Limited',
@@ -75,6 +92,7 @@ INSERT INTO fuentes (
     4,
     NULL,
     'Pública de terceros',
+    'Tercero',
     0,
     'Título: Resolución Directoral N.° 0008-2019-MEM/DGM. URL: https://www.gob.pe/institucion/minem/normas-legales/284200-0008-2019-mem-dgm',
     'Ministerio de Energía y Minas del Perú',
@@ -87,6 +105,7 @@ INSERT INTO fuentes (
     5,
     'DEMO-F001',
     'Simulada',
+    'Tercero',
     1,
     'Documento demostrativo ficticio: ficha sintética de cargos y escenarios comerciales. No es una publicación ni una fuente web real.',
     'PREVERIX - material de demostración',
@@ -99,6 +118,7 @@ INSERT INTO fuentes (
     6,
     'DEMO-F002',
     'Simulada',
+    'Tercero',
     1,
     'Documento demostrativo ficticio: conjunto sintético de personas y vínculos. No es una publicación ni una fuente web real.',
     'PREVERIX - material de demostración',
@@ -111,6 +131,7 @@ INSERT INTO fuentes (
     7,
     'DEMO-F003',
     'Simulada',
+    'Declaración del profesional',
     1,
     'Documento demostrativo ficticio: declaraciones y estados para pruebas. No es una publicación ni una fuente web real.',
     'Profesional ficticio de demostración DEMO-DECLARANTE-01',
@@ -123,6 +144,7 @@ INSERT INTO fuentes (
     8,
     NULL,
     'Oficial de la organización',
+    'Oficial del cliente',
     0,
     'Título: Política de Cookies - Las Bambas. URL: https://www.lasbambas.com/politica-de-cookies. Fecha de entrada en vigor: 2020-08-20.',
     'Minera Las Bambas S.A.',
@@ -135,6 +157,7 @@ INSERT INTO fuentes (
     9,
     NULL,
     'Oficial de la organización',
+    'Oficial del cliente',
     0,
     'Título: Procedimiento para contratación de bienes y servicios locales. URL: https://www.lasbambas.com/userfiles/cms/pagina/documento/anexo1-procedimiento-empresarios-proveedores-locales.pdf',
     'Minera Las Bambas S.A. - Gerencia de Desarrollo Social',
@@ -147,6 +170,7 @@ INSERT INTO fuentes (
     10,
     NULL,
     'Pública de terceros',
+    'Tercero',
     0,
     'Título: Senace dio conformidad ITS de la cuarta Modificación del EIA-d de la Unidad Minera Bambas. URL: https://www.gob.pe/institucion/senace/noticias/1199556-senace-dio-conformidad-its-de-la-cuarta-modificacion-del-eia-d-de-la-unidad-minera-bambas',
     'Servicio Nacional de Certificación Ambiental para las Inversiones Sostenibles (SENACE)',
@@ -248,14 +272,14 @@ INSERT INTO vinculos (
     fecha_fin,
     fuente_id
 ) VALUES
-(1, 1, 1, 1, NULL, NULL, 6),
-(2, 2, 1, 2, NULL, NULL, 6),
-(3, 3, 1, 3, NULL, NULL, 6),
-(4, 4, 1, 4, NULL, NULL, 6),
-(5, 5, 1, 5, NULL, NULL, 6),
-(6, 6, 1, 6, NULL, NULL, 6),
-(7, 7, 1, NULL, NULL, NULL, 6),
-(8, 8, 1, NULL, NULL, NULL, 6);
+(1, 1, 2, 1, NULL, NULL, 6),
+(2, 2, 2, 2, NULL, NULL, 6),
+(3, 3, 2, 3, NULL, NULL, 6),
+(4, 4, 2, 4, NULL, NULL, 6),
+(5, 5, 2, 5, NULL, NULL, 6),
+(6, 6, 2, 6, NULL, NULL, 6),
+(7, 7, 2, NULL, NULL, NULL, 6),
+(8, 8, 2, NULL, NULL, NULL, 6);
 
 -- Cada asociacion describe solo la revision de independencia indicada.
 SET @seed_fuente_1 = '[{"fuente_id":1,"resultado_revision_independencia":"No aplica","motivo_revision_independencia":"Una sola fuente asociada; no se afirma corroboracion independiente."}]';
@@ -467,8 +491,9 @@ CALL registrar_version_afirmacion(
 );
 
 -- Registros siguientes: datos de demostracion, sin atribucion factual a Las Bambas.
+-- Usan la organizacion DEMO y no el expediente ni las celdas del cliente real.
 CALL registrar_version_afirmacion(
-    1, 1, 7, NULL, NULL, NULL,
+    2, NULL, 7, NULL, NULL, NULL,
     'DEMO-DECLARANTE-01',
     'Declaración profesional de demostración',
     'Declaración ficticia para probar el estado; no atribuida al proveedor real ni a Las Bambas.',
@@ -483,7 +508,7 @@ CALL registrar_version_afirmacion(
 -- Esta primera fila se corrige en la siguiente llamada; el procedimiento
 -- marcara esta version Historico y conservara sus datos originales.
 CALL registrar_version_afirmacion(
-    1, 1, 5, NULL, 1, 1,
+    2, NULL, 5, NULL, 1, NULL,
     'DEMO-C001',
     'Prioridad hipotética para revisión',
     'Media; valor inicial de demostración, no confirma un cargo de Las Bambas.',
@@ -496,7 +521,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 5, @seed_version_inicial_id, 1, 1,
+    2, NULL, 5, @seed_version_inicial_id, 1, NULL,
     'DEMO-C001',
     'Prioridad hipotética para revisión',
     'Alta según la celda Cadena de suministro × Gerencia del D0; sigue siendo una hipótesis demostrativa, no un cargo confirmado.',
@@ -509,7 +534,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 6, NULL, NULL, NULL,
+    2, NULL, 6, NULL, NULL, NULL,
     'DEMO-P007',
     'Asignación de cargo en el conjunto demostrativo',
     'No hay cargo asignado en este conjunto de prueba; la ausencia no afirma inexistencia de un cargo real.',
@@ -522,7 +547,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 5, NULL, 1, 1,
+    2, NULL, 5, NULL, 1, NULL,
     'DEMO-C001',
     'Título original de registro simulado',
     'Caso de validación simulada; no hubo validación humana real. Cargo propuesto para demostración; no confirma estructura de Las Bambas.',
@@ -535,7 +560,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 5, NULL, 2, 2,
+    2, NULL, 5, NULL, 2, NULL,
     'DEMO-C002',
     'Título original de registro simulado',
     'Caso de validación simulada; no hubo validación humana real. Cargo propuesto para demostración; no confirma estructura de Las Bambas.',
@@ -548,7 +573,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 5, NULL, 3, 3,
+    2, NULL, 5, NULL, 3, NULL,
     'DEMO-C003',
     'Título original de registro simulado',
     'Caso de validación simulada; no hubo validación humana real. Cargo propuesto para demostración; no confirma estructura de Las Bambas.',
@@ -561,7 +586,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 5, NULL, 4, 4,
+    2, NULL, 5, NULL, 4, NULL,
     'DEMO-C004',
     'Título original de registro simulado',
     'Caso de validación simulada; no hubo validación humana real. Cargo propuesto para demostración; no confirma estructura de Las Bambas.',
@@ -574,7 +599,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 5, NULL, 5, 5,
+    2, NULL, 5, NULL, 5, NULL,
     'DEMO-C005',
     'Título original de registro simulado',
     'Caso de validación simulada; no hubo validación humana real. Cargo propuesto para demostración; no confirma estructura de Las Bambas.',
@@ -587,7 +612,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 5, NULL, 6, 6,
+    2, NULL, 5, NULL, 6, NULL,
     'DEMO-C006',
     'Título original de registro simulado',
     'Caso de validación simulada; no hubo validación humana real. Cargo propuesto para demostración; no confirma estructura de Las Bambas.',
@@ -600,7 +625,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 5, NULL, 7, 7,
+    2, NULL, 5, NULL, 7, NULL,
     'DEMO-C007',
     'Título original de registro simulado',
     'Caso de validación simulada; no hubo validación humana real. Cargo propuesto para demostración; no confirma estructura de Las Bambas.',
@@ -613,7 +638,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 5, NULL, 8, 8,
+    2, NULL, 5, NULL, 8, NULL,
     'DEMO-C008',
     'Título original de registro simulado',
     'Caso de validación simulada; no hubo validación humana real. Cargo propuesto para demostración; no confirma estructura de Las Bambas.',
@@ -626,7 +651,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 5, NULL, 9, 9,
+    2, NULL, 5, NULL, 9, NULL,
     'DEMO-C009',
     'Título original de registro simulado',
     'Caso de validación simulada; no hubo validación humana real. Cargo propuesto para demostración; no confirma estructura de Las Bambas.',
@@ -639,7 +664,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 5, NULL, 10, 6,
+    2, NULL, 5, NULL, 10, NULL,
     'DEMO-C010',
     'Título original de registro simulado',
     'Caso de validación simulada; no hubo validación humana real. Cargo propuesto para demostración; no confirma estructura de Las Bambas.',
@@ -652,7 +677,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 6, NULL, NULL, NULL,
+    2, NULL, 6, NULL, NULL, NULL,
     'DEMO-P007',
     'Cargo conocido en el conjunto demostrativo',
     'Caso de validación simulada; no hubo validación humana real. Sin cargo conocido asignado en estos datos de prueba; no afirma inexistencia de un cargo real.',
@@ -665,7 +690,7 @@ CALL registrar_version_afirmacion(
 );
 
 CALL registrar_version_afirmacion(
-    1, 1, 6, NULL, NULL, NULL,
+    2, NULL, 6, NULL, NULL, NULL,
     'DEMO-P008',
     'Cargo conocido en el conjunto demostrativo',
     'Caso de validación simulada; no hubo validación humana real. Sin cargo conocido asignado en estos datos de prueba; no afirma inexistencia de un cargo real.',
@@ -698,7 +723,7 @@ INSERT INTO acciones (
 
 -- Verificacion propuesta (ejecutar aparte, no forma parte de este seed):
 -- Preimportacion: genera COUNT(*) exactos para todas las tablas base.
--- Ejecutar la consulta generada y confirmar que las doce tablas devuelven 0.
+-- Ejecutar la consulta generada y confirmar que las catorce tablas devuelven 0.
 -- SELECT CONCAT('SELECT ''', TABLE_NAME, ''' AS tabla, COUNT(*) AS filas FROM `preverix_db`.`', TABLE_NAME, '`;') AS consulta
 -- FROM information_schema.TABLES
 -- WHERE TABLE_SCHEMA = 'preverix_db' AND TABLE_TYPE = 'BASE TABLE'

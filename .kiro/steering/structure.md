@@ -8,7 +8,9 @@ preverix-AlmeydaChico/
 ├─ .gitignore
 ├─ database/
 │  ├─ schema.sql
-│  └─ seed.sql
+│  ├─ seed.sql
+│  ├─ migracion_dia4.sql
+│  └─ fuentes_dia4.sql
 ├─ app/
 │  ├─ config.example.php
 │  ├─ config.php                 # local, excluido de Git
@@ -23,7 +25,9 @@ preverix-AlmeydaChico/
 │  │  ├─ expediente.php
 │  │  ├─ directorio.php
 │  │  ├─ evidencias.php
-│  │  └─ afirmaciones.php
+│  │  ├─ afirmaciones.php
+│  │  └─ extractor.php              # pendiente de implementación
+│  ├─ services/                     # adaptador Gemini y verificador; pendientes
 │  └─ assets/
 │     ├─ css/app.css
 │     ├─ js/app.js
@@ -42,9 +46,18 @@ preverix-AlmeydaChico/
    ├─ D0.pdf
    ├─ validacion.md
    ├─ bitacora-dia3.md
+   ├─ pruebas-dia4.md               # pendiente de ejecución
+   ├─ bitacora-dia4.md              # pendiente de completar
    └─ adr/
       ├─ ADR-001-validacion-fuentes.md
-      └─ ADR-002-historial-versiones.md
+      ├─ ADR-002-historial-versiones.md
+      └─ ADR-003-clasificacion-fuentes.md
+├─ prompts/
+│  └─ extractor_v1.md               # lo redacta el estudiante
+├─ mcp/
+│  ├─ servidor.py                   # pendiente de implementación
+│  └─ README.md                     # pendiente de implementación
+└─ .env.example                     # plantilla sin secretos
 ```
 
 - `.kiro/steering/`: reglas persistentes de producto, tecnología y estructura.
@@ -62,6 +75,7 @@ preverix-AlmeydaChico/
 - `.gitignore`: debe excluir `.env` y otros secretos; el repositorio no contiene claves de API.
 
 P1, P2, P3 y P4 están implementadas para el Día 3. Las integraciones de Gemini, MCP y n8n permanecen fuera de esta etapa.
+La pantalla de extracción del Día 4 amplía el componente Extractor con IA. Su preparación documental y migración SQL no implican que Gemini o MCP ya estén implementados.
 
 ## Convenciones de nombres de archivos
 
@@ -97,7 +111,7 @@ Las nueve entidades obligatorias se representan con las siguientes tablas:
 
 Estas tablas no representan componentes funcionales del PMV. Ficha de expediente, base de evidencias, directorio y mapa, extractor con IA, auditor y agente estratega son funcionalidades distintas de las entidades almacenadas.
 
-`afirmacion_fuente` (representada como `AFIRMACION_FUENTE` en el diagrama ER), `rechazos_afirmacion` e `historial_decisiones_expediente` son tablas técnicas auxiliares; no son entidades principales adicionales ni componentes del PMV. Registran, respectivamente, asociaciones de fuentes, fecha y motivo de rechazos, y cambios de profundidad, modo o formato del expediente.
+`afirmacion_fuente` (representada como `AFIRMACION_FUENTE` en el diagrama ER), `rechazos_afirmacion`, `historial_decisiones_expediente`, `afirmacion_extraccion` y `descartes_extraccion` son tablas técnicas auxiliares; no son entidades principales adicionales ni componentes del PMV. Registran asociaciones, trazabilidad, claves de idempotencia, reglas VR aplicadas y cambios del expediente. La clave de idempotencia se guarda en `afirmacion_extraccion`; la ampliación del Día 4 añade además metadatos de vacante a Cargo.
 
 ### Nombres de tablas
 
@@ -145,6 +159,7 @@ accion_id
 - **Persona:** almacenará datos mínimos permitidos y un identificador. Una persona simulada tendrá identificador con prefijo `DEMO-`. Una persona real solo se registra si la propia organización publica su nombre en una fuente oficial pública, relacionada mediante `fuente_id`. No incluirá un campo textual `cargo`.
 - **Vínculo:** relacionará `persona_id`, `organizacion_id` y, opcionalmente, `cargo_id`. `fecha_inicio` y `fecha_fin` serán opcionales.
 - **Fuente:** deberá contener `enlace_o_documento`, `autor`, `seccion`, `origen_fuente`, `fecha_consulta` obligatoria y `fecha_dato` opcional.
+- **Clasificación de fuente:** `es_simulada` describe si el registro es ficticio; `clasificacion_evidencia` describe si representa una fuente oficial del cliente, una declaración profesional o un tercero. No son equivalentes. Las fuentes simuladas conservan identificador `DEMO-`.
 - **Identificación simulada:** Cargo tendrá `es_simulado`; Persona y Fuente tendrán `es_simulada`. Las tres tablas incluirán `identificador_visible`. En registros simulados el identificador comenzará por `DEMO-`; en registros reales el indicador será falso y el identificador DEMO- quedará nulo. Los cargos y personas reales requieren respaldo oficial registrado. La etiqueta visible será `Simulado`; estos metadatos nunca alteran el contenido de una fuente oficial.
 - **Afirmación:** deberá contener `sujeto`, `atributo`, `valor`, `fuente_id` obligatorio, estado de evidencia, estado de vigencia, `version`, `fecha_creacion` e indicador de histórico. `motivo_correccion` será obligatorio en cada versión corregida y nulo únicamente en la primera versión. Podrá referenciar `cargo_id`, `celda_matriz_id` y `expediente_id` opcionales.
 - **Expediente:** deberá conservar `cliente`, `pais`, `oferta`, `ruta`, `objetivo`, `profundidad`, `modo` y `formato_reporte`. Cliente, país, oferta y objetivo son obligatorios en la ficha. Las tres decisiones de profundidad, modo y formato procederán del D0.
@@ -152,6 +167,9 @@ accion_id
 - **Acción:** deberá representar el paso del plan R01 mediante `descripcion_paso`, `responsable`, `fecha`, `canal` y `estado`. El estado debe ser uno de: pendiente, en gestión, completado, bloqueado o no requerido.
 - **Asociación técnica afirmación-fuente:** la clave primaria compuesta evita duplicar la pareja de identificadores. Debe registrar resultado y motivo de revisión de independencia; la fuente principal de la afirmación también forma parte de sus asociaciones.
 - **Registro técnico de rechazos:** conservará fecha y motivo sin almacenar como afirmación el contenido rechazado ni datos personales innecesarios.
+- **Afirmación extraída:** `afirmacion_extraccion` conserva el tipo de sujeto, texto literal, idioma, traducción opcional, marcas de inferencia/vacante e identificadores de entidades relacionadas. Una clave SHA-256 única evita guardar de nuevo la combinación normalizada de sujeto, atributo, valor y fuente.
+- **Descarte de extracción:** `descartes_extraccion` conserva `fuente_id`, código VR y motivo, sin el JSON completo ni instrucciones sin filtrar.
+- **Vacante:** `cargos.es_vacante` identifica una vacante; una vacante no puede tener vínculos asociados.
 
 ## Convenciones de versiones
 

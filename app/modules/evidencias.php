@@ -1,10 +1,14 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/services/OrganizationScope.php';
+
 $pageTitle = 'Detalle con evidencia';
 $connectionError = null;
 $selectionError = null;
 $expediente = null;
+$organization = null;
+$organizationId = null;
 $entity = null;
 $claimChains = [];
 $pdo = null;
@@ -26,114 +30,160 @@ $vigencyClassMap = [
 
 $entityType = $_GET['tipo'] ?? null;
 $rawEntityId = $_GET['id'] ?? null;
+$rawOrganizationId = $_GET['organizacion_id'] ?? null;
 $entityId = is_string($rawEntityId)
     ? filter_var($rawEntityId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+    : false;
+$requestedOrganizationId = is_string($rawOrganizationId)
+    ? filter_var($rawOrganizationId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
     : false;
 
 if (!is_string($entityType)
     || !in_array($entityType, ['cargo', 'persona'], true)
     || $entityId === false
+    || $requestedOrganizationId === false
 ) {
     http_response_code(400);
-    $selectionError = 'Selecciona un cargo o una persona desde el directorio para consultar su detalle.';
+    $selectionError = 'Selecciona un cargo o una persona y una organización válida desde el directorio para consultar su detalle.';
 } else {
     try {
         $pdo = require dirname(__DIR__) . '/config/database.php';
 
-        $expedienteQuery = $pdo->prepare(
-            'SELECT expediente_id, organizacion_id
-             FROM expedientes
-             ORDER BY expediente_id ASC
-             LIMIT 1'
+        $organizationQuery = $pdo->prepare(
+            'SELECT organizacion_id, razon_social, nombre_comercial, es_simulada
+             FROM organizaciones
+             WHERE organizacion_id = :organizacion_id'
         );
-        $expedienteQuery->execute();
-        $expediente = $expedienteQuery->fetch() ?: null;
+        $organizationQuery->execute([':organizacion_id' => $requestedOrganizationId]);
+        $organization = $organizationQuery->fetch() ?: null;
 
-        if ($expediente === null) {
-            $selectionError = 'No hay un expediente disponible para delimitar la organización de las afirmaciones.';
+        if ($organization === null) {
+            http_response_code(404);
+            $selectionError = 'La organización solicitada no existe.';
         } else {
-            $organizationId = (int) $expediente['organizacion_id'];
+            $organizationId = (int) $organization['organizacion_id'];
+            $organizationIsSimulated = (int) $organization['es_simulada'];
+            if (!in_array($organizationIsSimulated, [0, 1], true)) {
+                throw new RuntimeException('La organización seleccionada tiene una clasificación de naturaleza inválida.');
+            }
+
+            $expedienteQuery = $pdo->prepare(
+                'SELECT expediente_id, organizacion_id
+                 FROM expedientes
+                 WHERE organizacion_id = :organizacion_id
+                 ORDER BY expediente_id ASC
+                 LIMIT 1'
+            );
+            $expedienteQuery->execute([':organizacion_id' => $organizationId]);
+            $expediente = $expedienteQuery->fetch() ?: null;
 
             if ($entityType === 'cargo') {
                 $entityQuery = $pdo->prepare(
                     'SELECT
-                        cargo_id,
-                        identificador_visible,
-                        es_simulado,
-                        titulo_original,
-                        idioma_titulo,
-                        traduccion_titulo,
-                        familia_funcional,
-                        nivel
-                     FROM cargos
-                     WHERE cargo_id = :cargo_id'
+                        cargo.cargo_id,
+                        cargo.identificador_visible,
+                        cargo.es_simulado,
+                        cargo.titulo_original,
+                        cargo.idioma_titulo,
+                        cargo.traduccion_titulo,
+                        cargo.familia_funcional,
+                        cargo.nivel
+                     FROM cargos AS cargo
+                     WHERE cargo.cargo_id = :cargo_id
+                       AND ' . OrganizationScope::cargoPredicate()
                 );
-                $entityQuery->execute([':cargo_id' => $entityId]);
+                $entityQuery->execute(array_merge(
+                    [':cargo_id' => $entityId],
+                    OrganizationScope::cargoParameters($organizationId, $organizationIsSimulated)
+                ));
             } else {
                 $entityQuery = $pdo->prepare(
                     'SELECT
-                        persona_id,
-                        identificador_visible,
-                        nombre,
-                        es_simulada
-                     FROM personas
-                     WHERE persona_id = :persona_id'
+                        persona.persona_id,
+                        persona.identificador_visible,
+                        persona.nombre,
+                        persona.es_simulada
+                     FROM personas AS persona
+                     WHERE persona.persona_id = :persona_id
+                       AND ' . OrganizationScope::personPredicate()
                 );
-                $entityQuery->execute([':persona_id' => $entityId]);
+                $entityQuery->execute(array_merge(
+                    [':persona_id' => $entityId],
+                    OrganizationScope::personParameters($organizationId, $organizationIsSimulated)
+                ));
             }
 
             $entity = $entityQuery->fetch() ?: null;
 
             if ($entity === null) {
                 http_response_code(404);
-                $selectionError = 'El registro solicitado no existe.';
+                $selectionError = 'El registro solicitado no existe o no está asociado a la organización seleccionada.';
             } else {
                 $candidateQuery = $entityType === 'cargo'
                     ? $pdo->prepare(
                         'SELECT afirmacion_id, afirmacion_anterior_id
-                         FROM afirmaciones
-                         WHERE organizacion_id = :organizacion_id
-                           AND cargo_id = :cargo_id
+                         FROM afirmaciones AS afirmacion
+                         INNER JOIN fuentes AS fuente
+                            ON fuente.fuente_id = afirmacion.fuente_id
+                         WHERE afirmacion.organizacion_id = :organizacion_id
+                           AND afirmacion.cargo_id = :cargo_id
+                           AND fuente.es_simulada = :fuente_es_simulada
                          ORDER BY afirmacion_id'
                     )
                     : $pdo->prepare(
                         'SELECT afirmacion_id, afirmacion_anterior_id
-                         FROM afirmaciones
-                         WHERE organizacion_id = :organizacion_id
-                           AND sujeto = :sujeto
+                         FROM afirmaciones AS afirmacion
+                         INNER JOIN fuentes AS fuente
+                            ON fuente.fuente_id = afirmacion.fuente_id
+                         WHERE afirmacion.organizacion_id = :organizacion_id
+                           AND fuente.es_simulada = :fuente_es_simulada
+                           AND (
+                               afirmacion.sujeto = :sujeto_identificador
+                               OR afirmacion.sujeto = :sujeto_nombre
+                           )
                          ORDER BY afirmacion_id'
                     );
 
-                $candidateParameters = [':organizacion_id' => $organizationId];
+                $candidateParameters = [
+                    ':organizacion_id' => $organizationId,
+                    ':fuente_es_simulada' => $organizationIsSimulated,
+                ];
                 if ($entityType === 'cargo') {
                     $candidateParameters[':cargo_id'] = $entityId;
                 } else {
-                    $subjectKey = $entity['identificador_visible'] !== null
-                        ? (string) $entity['identificador_visible']
-                        : (string) $entity['nombre'];
-                    $candidateParameters[':sujeto'] = $subjectKey;
+                    $candidateParameters[':sujeto_identificador'] = $entity['identificador_visible'];
+                    $candidateParameters[':sujeto_nombre'] = $entity['nombre'];
                 }
                 $candidateQuery->execute($candidateParameters);
                 $candidateAssertions = $candidateQuery->fetchAll();
 
                 $parentQuery = $pdo->prepare(
-                    'SELECT afirmacion_anterior_id
-                     FROM afirmaciones
-                     WHERE afirmacion_id = :afirmacion_id
-                       AND organizacion_id = :organizacion_id'
+                    'SELECT afirmacion.afirmacion_anterior_id
+                     FROM afirmaciones AS afirmacion
+                     INNER JOIN fuentes AS fuente
+                        ON fuente.fuente_id = afirmacion.fuente_id
+                     WHERE afirmacion.afirmacion_id = :afirmacion_id
+                       AND afirmacion.organizacion_id = :organizacion_id
+                       AND fuente.es_simulada = :fuente_es_simulada'
                 );
                 $chainQuery = $pdo->prepare(
                     'WITH RECURSIVE versiones (afirmacion_id, profundidad) AS (
-                        SELECT afirmacion_id, 0
-                        FROM afirmaciones
-                        WHERE afirmacion_id = :raiz_id
-                          AND organizacion_id = :organizacion_raiz
+                        SELECT afirmacion.afirmacion_id, 0
+                        FROM afirmaciones AS afirmacion
+                        INNER JOIN fuentes AS fuente_raiz
+                            ON fuente_raiz.fuente_id = afirmacion.fuente_id
+                        WHERE afirmacion.afirmacion_id = :raiz_id
+                          AND afirmacion.organizacion_id = :organizacion_raiz
+                          AND fuente_raiz.es_simulada = :naturaleza_raiz
                         UNION ALL
                         SELECT siguiente.afirmacion_id, versiones.profundidad + 1
                         FROM afirmaciones AS siguiente
                         INNER JOIN versiones
                             ON siguiente.afirmacion_anterior_id = versiones.afirmacion_id
+                        INNER JOIN fuentes AS fuente_siguiente
+                            ON fuente_siguiente.fuente_id = siguiente.fuente_id
                         WHERE siguiente.organizacion_id = :organizacion_siguiente
+                          AND fuente_siguiente.es_simulada = :naturaleza_siguiente
                           AND versiones.profundidad < 999
                     )
                     SELECT
@@ -177,6 +227,12 @@ if (!is_string($entityType)
                         ON fuente_principal.fuente_id = afirmacion.fuente_id
                     LEFT JOIN afirmacion_fuente AS asociacion
                         ON asociacion.afirmacion_id = afirmacion.afirmacion_id
+                       AND EXISTS (
+                            SELECT 1
+                            FROM fuentes AS fuente_scope
+                            WHERE fuente_scope.fuente_id = asociacion.fuente_id
+                              AND fuente_scope.es_simulada = :naturaleza_asociada
+                       )
                     LEFT JOIN fuentes AS fuente_asociada
                         ON fuente_asociada.fuente_id = asociacion.fuente_id
                     ORDER BY afirmacion.version, afirmacion.afirmacion_id, asociacion.fuente_id'
@@ -197,6 +253,7 @@ if (!is_string($entityType)
                         $parentQuery->execute([
                             ':afirmacion_id' => $currentId,
                             ':organizacion_id' => $organizationId,
+                            ':fuente_es_simulada' => $organizationIsSimulated,
                         ]);
                         $parent = $parentQuery->fetch();
                         if ($parent === false || $parent['afirmacion_anterior_id'] === null) {
@@ -218,6 +275,9 @@ if (!is_string($entityType)
                         ':raiz_id' => $rootId,
                         ':organizacion_raiz' => $organizationId,
                         ':organizacion_siguiente' => $organizationId,
+                        ':naturaleza_raiz' => $organizationIsSimulated,
+                        ':naturaleza_siguiente' => $organizationIsSimulated,
+                        ':naturaleza_asociada' => $organizationIsSimulated,
                     ]);
                     $rows = $chainQuery->fetchAll();
                     $versionsById = [];
@@ -381,11 +441,15 @@ require dirname(__DIR__) . '/includes/header.php';
                     </div>
                     <div>
                         <dt>Familia funcional</dt>
-                        <dd><?= e((string) $entity['familia_funcional']) ?></dd>
+                        <dd><?= $entity['familia_funcional'] === null
+                            ? 'No consignado'
+                            : e((string) $entity['familia_funcional']) ?></dd>
                     </div>
                     <div>
                         <dt>Nivel</dt>
-                        <dd><?= e((string) $entity['nivel']) ?></dd>
+                        <dd><?= $entity['nivel'] === null
+                            ? 'No consignado'
+                            : e((string) $entity['nivel']) ?></dd>
                     </div>
                     <div>
                         <dt>Identificador</dt>
@@ -414,16 +478,22 @@ require dirname(__DIR__) . '/includes/header.php';
             <?php endif; ?>
         </div>
         <div class="evidence-entity-context">
-            <span class="summary-label">EXPEDIENTE</span>
-            <strong>#<?= e((int) $expediente['expediente_id']) ?></strong>
-            <span>Organización: #<?= e((int) $expediente['organizacion_id']) ?></span>
+            <?php if ($expediente !== null): ?>
+                <span class="summary-label">EXPEDIENTE</span>
+                <strong>#<?= e((int) $expediente['expediente_id']) ?></strong>
+                <span>Organización: #<?= e($organizationId) ?></span>
+            <?php else: ?>
+                <span class="summary-label">ORGANIZACIÓN</span>
+                <strong>#<?= e($organizationId) ?></strong>
+                <span>Sin expediente disponible para esta organización.</span>
+            <?php endif; ?>
         </div>
     </section>
 
     <?php if ($entityType === 'persona'): ?>
         <div class="directory-disclaimer evidence-association-note">
             <strong>Asociación de afirmaciones por sujeto</strong>
-            <p>El esquema no contiene una clave persona_id en afirmaciones. Para esta vista se consultan coincidencias exactas entre el campo sujeto y el identificador de la persona (o su nombre cuando no tiene identificador); esto no convierte el vínculo en un atributo de la persona.</p>
+            <p>El esquema no contiene una clave persona_id en afirmaciones. Para esta vista se consultan coincidencias exactas entre el campo sujeto y el identificador visible o el nombre registrado de la persona; esto no convierte el vínculo en un atributo de la persona.</p>
         </div>
     <?php endif; ?>
 
@@ -441,7 +511,7 @@ require dirname(__DIR__) . '/includes/header.php';
                 <strong>No se encontraron afirmaciones asociadas.</strong>
                 <p><?= $entityType === 'persona'
                     ? 'No hay afirmaciones cuyo campo sujeto coincida exactamente con la referencia de esta persona.'
-                    : 'No hay afirmaciones vinculadas a este cargo en la organización del expediente.' ?></p>
+                    : 'No hay afirmaciones vinculadas a este cargo en la organización consultada.' ?></p>
             </div>
         <?php else: ?>
             <div class="evidence-chain-list">
