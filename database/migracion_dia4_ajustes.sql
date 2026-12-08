@@ -572,7 +572,7 @@ etapa: BEGIN
             ))
             OR (v_persona_id IS NOT NULL AND EXISTS (
                 SELECT 1 FROM personas
-                 WHERE persona_id = v_persona_id AND es_simulado = 1
+                 WHERE persona_id = v_persona_id AND es_simulada = 1
             ))
         ) THEN
             SIGNAL SQLSTATE '45000'
@@ -689,7 +689,7 @@ etapa: BEGIN
         ))
         OR (v_persona_id IS NOT NULL AND EXISTS (
             SELECT 1 FROM personas
-             WHERE persona_id = v_persona_id AND es_simulado = 1
+             WHERE persona_id = v_persona_id AND es_simulada = 1
         ))
     ) THEN
         SIGNAL SQLSTATE '45000'

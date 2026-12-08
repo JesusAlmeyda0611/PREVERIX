@@ -145,3 +145,20 @@ Estos resultados fueron confirmados por el usuario y se documentan como validaci
 - La prueba de instalación aislada en MariaDB 10.4.32 continúa pendiente. La revisión de preparación no ejecutó SQL ni migraciones ni se conectó a `preverix_db`; se detectaron instancias locales en los puertos 3306 y 3307, por lo que no se pudo garantizar el aislamiento requerido.
 
 Se conservan como antecedentes las primeras ejecuciones fallidas de E1, E2 y E3 y los cambios de verificador que las atendieron. La prueba aislada de instalación, la consulta actual de cuentas/grants efectivos y la validación del esquema tras una instalación nueva siguen pendientes.
+
+## Validación final de instalación y P1 — 8 de diciembre de 2026
+
+Se añadieron a P1 cuatro indicadores calculados desde la base: afirmaciones activas con fuente real limitadas al `expediente_id` y `organizacion_id`, y cargos/personas/vínculos reales relacionados con esa organización. Estos tres últimos conteos son organizacionales porque `vinculos` no tiene `expediente_id`. Las consultas excluyen fuentes y entidades simuladas, afirmaciones históricas y relaciones DEMO; el texto para conteo cero aclara que solo significa ausencia de registros relacionados, no ausencia del cargo o persona en la organización. La prueba SQLite incluye afirmaciones históricas, otro expediente y datos DEMO asociados a una organización real para comprobar que no se filtran.
+
+La primera instalación aislada reprodujo un error real de MariaDB 10.4.32 en `schema.sql`: `REVOKE INSERT, UPDATE, DELETE ... FROM 'preverix_app'` devolvió error 1147 porque el rol recién creado no tenía esos permisos. No se llegó al seed. Se corrigió el aprovisionamiento del esquema para crear los roles con nombres no reutilizables y aplicar únicamente los `GRANT` explícitos; el script ya no intenta revocar permisos inexistentes. Si alguno de los roles ya existe en un servidor, la instalación debe detenerse para inspección manual. No se borraron roles, bases ni directorios temporales.
+
+La repetición se realizó con un datadir nuevo y una instancia exclusiva en `127.0.0.1:3309`, confirmada como MariaDB 10.4.32. Se importaron, en orden, `database/schema.sql`, `database/seed.sql` y `database/fuentes_dia4.sql`, sin migraciones. Las tres importaciones finalizaron correctamente. La verificación confirmó:
+
+- 14 tablas, 8 triggers y 3 procedimientos; `registrar_extraccion_verificada` quedó instalado con el comentario `preverix_extraction_atomic_v1`.
+- Dos organizaciones: ID 1 real Minera Las Bambas S.A. e ID 2 demostrativa `DEMO-ORG-DIA4`, sin duplicados.
+- 15 afirmaciones activas con fuente real vinculadas al expediente 1; 0 cargos, 0 personas y 0 vínculos reales en los datos seed del expediente. La consulta del servicio `ExpeditionIndicators` devolvió esos mismos conteos desde PHP contra la instancia aislada.
+- La base `preverix_db` de prueba usa `utf8mb4`. `SHOW GRANTS` mostró permisos explícitos para `preverix_app` y SELECT de columnas para `preverix_mcp_ro`; no se crearon ni asignaron cuentas de conexión. Esta comprobación de roles corresponde únicamente a la instancia aislada.
+
+Se compararon estáticamente las definiciones de `registrar_extraccion_verificada`: el esquema coincide con `migracion_dia4_atomico.sql` y `migracion_dia4_personas_es_simulada.sql`; cada uno contiene una sola definición completa. Las migraciones no se ejecutaron. La instancia final se detuvo y los directorios temporales de ambas tentativas se conservaron. No hubo conexión ni modificación de la base activa.
+
+Se ejecutaron las pruebas PHP de verificador, persistencia, alcance por organización, contexto de títulos e indicadores; todas pasaron. `php -l` pasó en los PHP modificados y nuevos, y `git diff --check` se verificó tras cerrar los cambios. La prueba de instalación valida compilación y creación de objetos, pero no prueba llamadas transaccionales con rollback, concurrencia, migraciones de actualización ni cuentas reales de aplicación/MCP.

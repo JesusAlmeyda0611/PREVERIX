@@ -1209,7 +1209,7 @@ PROCEDURE registrar_extraccion_verificada(
 )
 SQL SECURITY DEFINER
 MODIFIES SQL DATA
-COMMENT 'preverix_extraction_nullable_v1'
+COMMENT 'preverix_extraction_atomic_v1'
 etapa: BEGIN
     DECLARE v_tipo_fuente VARCHAR(40);
     DECLARE v_clasificacion VARCHAR(40);
@@ -1242,6 +1242,7 @@ etapa: BEGIN
     DECLARE v_texto_fuente_normalizado LONGTEXT;
     DECLARE v_valor_normalizado TEXT;
     DECLARE v_transaccion TINYINT(1) DEFAULT 0;
+    DECLARE v_propietario_transaccion TINYINT(1) DEFAULT 0;
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -1283,8 +1284,11 @@ etapa: BEGIN
             SET MESSAGE_TEXT = 'La extraccion verificada tiene datos obligatorios invalidos.';
     END IF;
 
-    START TRANSACTION;
-    SET v_transaccion = 1;
+    IF COALESCE(@preverix_extraction_batch_transaction, 0) <> 1 THEN
+        START TRANSACTION;
+        SET v_transaccion = 1;
+        SET v_propietario_transaccion = 1;
+    END IF;
 
     BEGIN
         DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_tipo_fuente = NULL;
@@ -1318,8 +1322,10 @@ etapa: BEGIN
         SET p_motivo_descarte = 'El texto literal no aparece en la fuente después de normalizar espacios.';
         INSERT INTO descartes_extraccion (fuente_id, codigo_vr, motivo)
         VALUES (p_fuente_id, p_codigo_vr, p_motivo_descarte);
-        COMMIT;
-        SET v_transaccion = 0;
+        IF v_propietario_transaccion = 1 THEN
+            COMMIT;
+            SET v_transaccion = 0;
+        END IF;
         LEAVE etapa;
     END IF;
 
@@ -1353,8 +1359,10 @@ etapa: BEGIN
             SET p_motivo_descarte = 'El texto literal forma parte de una instrucción detectada y no se ejecuta.';
             INSERT INTO descartes_extraccion (fuente_id, codigo_vr, motivo)
             VALUES (p_fuente_id, p_codigo_vr, p_motivo_descarte);
-            COMMIT;
-            SET v_transaccion = 0;
+            IF v_propietario_transaccion = 1 THEN
+                COMMIT;
+                SET v_transaccion = 0;
+            END IF;
             LEAVE etapa;
         END IF;
 
@@ -1373,8 +1381,10 @@ etapa: BEGIN
         SET p_motivo_descarte = 'La experiencia no crea ni modifica un cargo o vínculo actual.';
         INSERT INTO descartes_extraccion (fuente_id, codigo_vr, motivo)
         VALUES (p_fuente_id, p_codigo_vr, p_motivo_descarte);
-        COMMIT;
-        SET v_transaccion = 0;
+        IF v_propietario_transaccion = 1 THEN
+            COMMIT;
+            SET v_transaccion = 0;
+        END IF;
         LEAVE etapa;
     END IF;
 
@@ -1392,8 +1402,10 @@ etapa: BEGIN
         SET p_motivo_descarte = 'La vacante debe ser un cargo sin titular y nunca crear un vínculo.';
         INSERT INTO descartes_extraccion (fuente_id, codigo_vr, motivo)
         VALUES (p_fuente_id, p_codigo_vr, p_motivo_descarte);
-        COMMIT;
-        SET v_transaccion = 0;
+        IF v_propietario_transaccion = 1 THEN
+            COMMIT;
+            SET v_transaccion = 0;
+        END IF;
         LEAVE etapa;
     END IF;
 
@@ -1486,8 +1498,10 @@ etapa: BEGIN
      WHERE clave_idempotencia = v_clave_idempotencia;
 
     IF p_nueva_afirmacion_id IS NOT NULL THEN
-        COMMIT;
-        SET v_transaccion = 0;
+        IF v_propietario_transaccion = 1 THEN
+            COMMIT;
+            SET v_transaccion = 0;
+        END IF;
         LEAVE etapa;
     END IF;
 
@@ -1573,8 +1587,10 @@ etapa: BEGIN
                     SET MESSAGE_TEXT = 'La afirmación existente no se puede reprocesar con un vínculo nuevo.';
             END IF;
 
-            COMMIT;
-            SET v_transaccion = 0;
+            IF v_propietario_transaccion = 1 THEN
+                COMMIT;
+                SET v_transaccion = 0;
+            END IF;
             LEAVE etapa;
         END IF;
 
@@ -1744,7 +1760,7 @@ etapa: BEGIN
             ))
             OR (v_persona_id IS NOT NULL AND EXISTS (
                 SELECT 1 FROM personas
-                 WHERE persona_id = v_persona_id AND es_simulado = 1
+                 WHERE persona_id = v_persona_id AND es_simulada = 1
             ))
         ) THEN
             SIGNAL SQLSTATE '45000'
@@ -1861,7 +1877,7 @@ etapa: BEGIN
         ))
         OR (v_persona_id IS NOT NULL AND EXISTS (
             SELECT 1 FROM personas
-             WHERE persona_id = v_persona_id AND es_simulado = 1
+             WHERE persona_id = v_persona_id AND es_simulada = 1
         ))
     ) THEN
         SIGNAL SQLSTATE '45000'
@@ -1902,8 +1918,10 @@ etapa: BEGIN
         v_cargo_id, v_persona_id, v_vinculo_id, v_clave_idempotencia
     );
 
-    COMMIT;
-    SET v_transaccion = 0;
+    IF v_propietario_transaccion = 1 THEN
+        COMMIT;
+        SET v_transaccion = 0;
+    END IF;
 END//
 
 DELIMITER ;
@@ -1930,37 +1948,8 @@ GRANT EXECUTE
     ON PROCEDURE preverix_db.registrar_descarte_extraccion
     TO 'preverix_version_definer'@'localhost';
 
-CREATE ROLE IF NOT EXISTS 'preverix_app';
-CREATE ROLE IF NOT EXISTS 'preverix_mcp_ro';
-
-REVOKE INSERT, UPDATE, DELETE
-    ON preverix_db.organizaciones FROM 'preverix_app';
-REVOKE UPDATE, DELETE
-    ON preverix_db.fuentes FROM 'preverix_app';
-REVOKE INSERT, UPDATE, DELETE
-    ON preverix_db.cargos FROM 'preverix_app';
-REVOKE INSERT, UPDATE, DELETE
-    ON preverix_db.personas FROM 'preverix_app';
-REVOKE INSERT, UPDATE, DELETE
-    ON preverix_db.vinculos FROM 'preverix_app';
-REVOKE INSERT, UPDATE, DELETE
-    ON preverix_db.expedientes FROM 'preverix_app';
-REVOKE INSERT, UPDATE, DELETE
-    ON preverix_db.celdas_matriz FROM 'preverix_app';
-REVOKE INSERT, UPDATE, DELETE
-    ON preverix_db.acciones FROM 'preverix_app';
-REVOKE INSERT, UPDATE, DELETE
-    ON preverix_db.rechazos_afirmacion FROM 'preverix_app';
-REVOKE UPDATE, DELETE
-    ON preverix_db.historial_decisiones_expediente FROM 'preverix_app';
-REVOKE INSERT, UPDATE, DELETE
-    ON preverix_db.afirmaciones FROM 'preverix_app';
-REVOKE INSERT, UPDATE, DELETE
-    ON preverix_db.afirmacion_fuente FROM 'preverix_app';
-REVOKE INSERT, UPDATE, DELETE
-    ON preverix_db.afirmacion_extraccion FROM 'preverix_app';
-REVOKE INSERT, UPDATE, DELETE
-    ON preverix_db.descartes_extraccion FROM 'preverix_app';
+CREATE ROLE 'preverix_app';
+CREATE ROLE 'preverix_mcp_ro';
 
 GRANT SELECT
     ON preverix_db.organizaciones TO 'preverix_app';

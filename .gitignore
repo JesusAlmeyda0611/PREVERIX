@@ -46,6 +46,7 @@ __pycache__/
 .ruff_cache/
 
 # Temporales, respaldos y archivos de editor
+.vscode/settings.json
 *.tmp
 *.temp
 *.swp
@@ -55,10 +56,20 @@ __pycache__/
 *.sql.bak
 *.sql.backup
 *.sql~
+*.sql.gz
+*.sql.zip
+*.sql.7z
+*.sql.xz
+*.sql.zst
+*.db
+*.sqlite
+*.sqlite3
 *.dump
 *.orig
 *~
 ~$*
+backups/
+private-backups/
 .cache/
 .DS_Store
 Thumbs.db

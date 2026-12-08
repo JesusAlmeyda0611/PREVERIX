@@ -9,6 +9,10 @@ $formError = null;
 $fieldErrors = [];
 $expediente = null;
 $pdo = null;
+$indicatorSummary = null;
+$indicatorError = null;
+
+require_once dirname(__DIR__) . '/services/ExpeditionIndicators.php';
 
 $fieldNames = [
     'cliente',
@@ -24,6 +28,7 @@ $fieldNames = [
 $selectExpedienteSql = <<<'SQL'
 SELECT
     expediente_id,
+    organizacion_id,
     cliente,
     pais,
     oferta,
@@ -47,6 +52,19 @@ try {
 } catch (PDOException $exception) {
     error_log('[PREVERIX] Error al consultar el expediente: ' . $exception->getMessage());
     $connectionError = 'No fue posible conectar con la base de datos. Revisa la configuración local y el servicio MySQL.';
+}
+
+if ($pdo instanceof PDO && $expediente !== null) {
+    try {
+        $indicatorSummary = ExpeditionIndicators::fetch(
+            $pdo,
+            (int) $expediente['expediente_id'],
+            (int) $expediente['organizacion_id']
+        );
+    } catch (PDOException $exception) {
+        error_log('[PREVERIX] Error al consultar indicadores reales del expediente: ' . $exception->getMessage());
+        $indicatorError = 'No fue posible consultar los indicadores de evidencia real. Revisa el registro técnico.';
+    }
 }
 
 $formValues = [];
@@ -254,6 +272,36 @@ require dirname(__DIR__) . '/includes/header.php';
         <p>No se creó ni se completó un expediente automáticamente. Verifica los datos existentes en la base.</p>
     </section>
 <?php else: ?>
+    <?php if ($indicatorError !== null): ?>
+        <div class="notice notice-error" role="alert">
+            <span class="notice-icon" aria-hidden="true">!</span>
+            <span><?= e($indicatorError) ?></span>
+        </div>
+    <?php elseif ($indicatorSummary !== null): ?>
+        <section class="summary-row summary-row-indicators" aria-label="Indicadores reales del expediente">
+            <article class="summary-card">
+                <span class="summary-label">AFIRMACIONES REALES ACTIVAS</span>
+                <strong><?= e($indicatorSummary['afirmaciones']) ?></strong>
+                <p><?= $indicatorSummary['afirmaciones'] === 0 ? 'Sin afirmaciones activas con fuente real.' : 'Vinculadas al expediente y respaldadas por fuentes reales.' ?></p>
+            </article>
+            <article class="summary-card">
+                <span class="summary-label">CARGOS REALES DE LA ORGANIZACIÓN</span>
+                <strong><?= e($indicatorSummary['cargos']) ?></strong>
+                <p><?= $indicatorSummary['cargos'] === 0 ? 'Sin cargos reales relacionados mediante evidencia o vínculo.' : 'Cargos reales con evidencia activa o vínculo de la organización.' ?></p>
+            </article>
+            <article class="summary-card">
+                <span class="summary-label">PERSONAS REALES DE LA ORGANIZACIÓN</span>
+                <strong><?= e($indicatorSummary['personas']) ?></strong>
+                <p><?= $indicatorSummary['personas'] === 0 ? 'Sin personas reales relacionadas mediante evidencia o vínculo.' : 'Personas reales con evidencia activa o vínculo de la organización.' ?></p>
+            </article>
+            <article class="summary-card">
+                <span class="summary-label">VÍNCULOS REALES DE LA ORGANIZACIÓN</span>
+                <strong><?= e($indicatorSummary['vinculos']) ?></strong>
+                <p><?= $indicatorSummary['vinculos'] === 0 ? 'Sin vínculos reales registrados para la organización.' : 'Vínculos reales registrados para la organización.' ?></p>
+            </article>
+        </section>
+    <?php endif; ?>
+
     <div class="summary-row">
         <section class="summary-card summary-card-route">
             <div class="summary-card-top">

@@ -39,24 +39,32 @@ $pdo->exec(
          organizacion_id INTEGER NOT NULL,
          cargo_id INTEGER NULL,
          sujeto TEXT NOT NULL,
-         fuente_id INTEGER NOT NULL
+         fuente_id INTEGER NOT NULL,
+         es_historico INTEGER NOT NULL DEFAULT 0,
+         estado_vigencia TEXT NOT NULL DEFAULT "Vigente con evidencia"
      );'
 );
 
 $pdo->exec(
     "INSERT INTO fuentes VALUES (101, 0), (102, 1), (103, 1);
      INSERT INTO cargos VALUES
-         (11, 0, 101), (12, 1, 102), (13, 0, 103), (14, 0, 101), (15, 1, 102);
+         (11, 0, 101), (12, 1, 102), (13, 0, 103), (14, 0, 101), (15, 1, 102),
+         (16, 0, 101), (17, 0, 101), (18, 1, 102);
      INSERT INTO personas VALUES
          (9, NULL, 'Rosa Quispe Tello', 0, 101),
          (10, 'DEMO-P-10', 'DEMO Carla Mendoza Ríos', 1, 102),
-         (12, NULL, 'Persona sin organización', 0, 101);
+         (12, NULL, 'Persona sin organización', 0, 101),
+         (13, NULL, 'Persona solo histórica', 0, 101);
      INSERT INTO afirmaciones VALUES
-         (201, 1, 11, 'Gerente de Abastecimiento', 101),
-         (202, 2, 12, 'Senior Contracts Specialist', 102),
-         (203, 1, 13, 'Cargo simulado filtrado', 103),
-         (204, 1, NULL, 'Rosa Quispe Tello', 101),
-         (205, 2, NULL, 'DEMO-P-10', 102);
+         (201, 1, 11, 'Gerente de Abastecimiento', 101, 0, 'Vigente con evidencia'),
+         (202, 2, 12, 'Senior Contracts Specialist', 102, 0, 'Vigente con evidencia'),
+         (203, 1, 13, 'Cargo simulado filtrado', 103, 0, 'Vigente con evidencia'),
+         (204, 1, NULL, 'Rosa Quispe Tello', 101, 0, 'Vigente con evidencia'),
+         (205, 2, NULL, 'DEMO-P-10', 102, 0, 'Vigente con evidencia'),
+         (206, 1, 16, 'Cargo corregido del E2', 101, 1, 'Histórico'),
+         (207, 1, 17, 'Cargo con respaldo activo', 101, 0, 'Vigente con evidencia'),
+         (208, 2, 18, 'Cargo demo solo histórico', 102, 1, 'Histórico'),
+         (209, 1, NULL, 'Persona solo histórica', 101, 1, 'Histórico');
      INSERT INTO vinculos VALUES
          (301, 9, 1, 11, 101),
          (302, 10, 2, 12, 102),
@@ -104,9 +112,9 @@ $demoPeople = $selectIds(
     OrganizationScope::personParameters(2, 1)
 );
 
-scopeExpect($realCargos === [11], 'La organización 1 recibió cargos ajenos o datos demostrativos.');
-scopeExpect($demoCargos === [12], 'La organización 2 no recibió su cargo o recibió datos reales.');
-scopeExpect($realPeople === [9], 'La organización 1 recibió personas ajenas o simuladas.');
+scopeExpect($realCargos === [11, 17], 'La organización 1 recibió cargos ajenos, datos demostrativos o cargos con respaldo solo histórico (16).');
+scopeExpect($demoCargos === [12], 'La organización 2 no recibió su cargo, recibió datos reales o un cargo con respaldo solo histórico (18).');
+scopeExpect($realPeople === [9], 'La organización 1 recibió personas ajenas, simuladas o personas con respaldo solo histórico (12, 13).');
 scopeExpect($demoPeople === [10], 'La organización 2 no recibió su persona o recibió datos reales.');
 
 $demoLinkQuery = $pdo->prepare(
@@ -131,6 +139,7 @@ $demoEvidenceQuery = $pdo->prepare(
      FROM afirmaciones AS afirmacion
      INNER JOIN fuentes AS fuente ON fuente.fuente_id = afirmacion.fuente_id
      WHERE afirmacion.organizacion_id = :organizacion_id
+       AND afirmacion.es_historico = 0
        AND fuente.es_simulada = :es_simulada
      ORDER BY afirmacion.afirmacion_id'
 );

@@ -18,6 +18,7 @@ $promptPath = dirname(__DIR__, 2) . '/prompts/extractor_v2.md';
 $promptReady = false;
 $promptVersion = null;
 $pendingInvalidated = false;
+$acceptedBatchCommitted = false;
 
 require_once dirname(__DIR__) . '/services/ExtractionContract.php';
 require_once dirname(__DIR__) . '/services/ExtractionVerifier.php';
@@ -179,58 +180,27 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST') 
                 $result = $verifier->verify($proposal, $sourceText, $source, $existsInDatabase);
                 $result['prompt_version'] = $pending['prompt_version'];
                 $result['aceptadas_por_verificador'] = count($result['aceptadas']);
-                $cargoPayloads = ExtractionPersistence::buildEntityPayloads(
-                    $result['aceptadas'],
-                    $sourceText,
-                    $verifier
-                );
-
                 $organizationContext = $persistence->resolveOrganizationContext($source);
                 $organizationId = $organizationContext['organizacion_id'];
                 $expedientId = $organizationContext['expediente_id'];
-                $persistenceSummary = [
-                    'insertadas' => 0,
-                    'reprocesadas' => 0,
-                    'descartadas' => 0,
-                    'descartes_procedimiento' => 0,
-                ];
-
                 unset($_SESSION['extractor_pending']);
-                $persistenceOrder = ExtractionPersistence::persistenceOrder($result['aceptadas']);
-                foreach ($persistenceOrder as $index) {
-                    $item = $result['aceptadas'][$index];
-                    $saved = $persistence->saveAccepted(
-                        $item,
-                        $source,
-                        $sourceText,
-                        $result['instrucciones_detectadas'],
-                        $organizationId,
-                        $expedientId,
-                        $cargoPayloads
-                    );
-                    if ($saved['status'] === 'inserted') {
-                        $persistenceSummary['insertadas']++;
-                        $result['aceptadas'][$index]['persist_status'] = 'inserted';
-                    } elseif ($saved['status'] === 'discarded') {
-                        $persistenceSummary['descartes_procedimiento']++;
-                        $result['descartadas'][] = [
-                            'fuente_id' => (int) $source['fuente_id'],
-                            'codigo_vr' => $saved['codigo_vr'],
-                            'motivo' => $saved['motivo'],
-                            'afirmacion' => $item['afirmacion'],
-                            'persistida_por_procedimiento' => true,
-                        ];
-                        unset($result['aceptadas'][$index]);
-                    } else {
-                        $persistenceSummary['reprocesadas']++;
-                        $result['aceptadas'][$index]['persist_status'] = 'duplicate';
-                    }
-                }
-                $result['aceptadas'] = array_values($result['aceptadas']);
+                $batch = $persistence->persistAcceptedBatch(
+                    $result['aceptadas'],
+                    $source,
+                    $sourceText,
+                    $result['instrucciones_detectadas'],
+                    $organizationId,
+                    $expedientId,
+                    $verifier,
+                    $existsInDatabase
+                );
+                $acceptedBatchCommitted = true;
+                $result['aceptadas'] = $batch['aceptadas'];
+                $persistenceSummary = $batch['summary'] + [
+                    'descartadas' => 0,
+                    'descartes_procedimiento' => $batch['summary']['descartes_procedimiento'],
+                ];
                 foreach ($result['descartadas'] as $discard) {
-                    if (isset($discard['persistida_por_procedimiento'])) {
-                        continue;
-                    }
                     $persistence->saveDiscard($discard);
                     $persistenceSummary['descartadas']++;
                 }
@@ -291,25 +261,26 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST') 
             }
         } catch (PDOException $exception) {
             $driverCode = $exception->errorInfo[1] ?? 'n/a';
-            error_log(
-                '[PREVERIX] Falló el flujo de extracción; SQLSTATE='
-                . $exception->getCode()
-                . '; driver='
-                . $driverCode
+            $driverMessage = $exception->errorInfo[2] ?? 'n/a';
+            $diagnosticMessage = sprintf(
+                '[%s] SQLSTATE=%s; driver=%s; message=%s; driver_message=%s%s',
+                date(DATE_ATOM),
+                $exception->getCode(),
+                $driverCode,
+                str_replace(["\r", "\n"], ['\\r', '\\n'], $exception->getMessage()),
+                str_replace(["\r", "\n"], ['\\r', '\\n'], $driverMessage),
+                PHP_EOL
             );
-            $requestError = 'Falló la operación en MariaDB (SQLSTATE '
-                . (string) $exception->getCode()
-                . ', código '
-                . (string) $driverCode
-                . ').';
-            if (is_array($persistenceSummary)) {
-                $requestError .= ' Progreso: '
-                    . $persistenceSummary['insertadas']
-                    . ' nuevas, '
-                    . $persistenceSummary['reprocesadas']
-                    . ' reprocesadas y '
-                    . ($persistenceSummary['descartadas'] + $persistenceSummary['descartes_procedimiento'])
-                    . ' descartadas.';
+            error_log(
+                $diagnosticMessage,
+                3,
+                'C:/xampp/apache/logs/preverix-extractor.log'
+            );
+            $requestError = $acceptedBatchCommitted
+                ? 'El lote de afirmaciones se guardó, pero no se pudo registrar uno o más descartes. El error quedó registrado para diagnóstico.'
+                : 'No se pudo completar la persistencia del lote. El error quedó registrado para diagnóstico.';
+            if (!$acceptedBatchCommitted) {
+                $persistenceSummary = null;
             }
         } catch (JsonException $exception) {
             $requestError = 'No se pudo procesar el JSON de la propuesta o sus metadatos de extracción.';
@@ -318,6 +289,9 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST') 
                 $httpStatus = $gemini->getLastHttpStatus() ?: null;
             }
             $requestError = $exception->getMessage();
+            if ($persistenceSummary === null) {
+                $result = null;
+            }
         }
     }
 }

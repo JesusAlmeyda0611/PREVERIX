@@ -2,9 +2,9 @@
 
 ## Alcance y fuente de resultados
 
-Este documento conserva las iteraciones iniciales y añade el estado final confirmado por el usuario. Las ejecuciones E1–E5 no se volvieron a reproducir al redactar este cierre; se atribuyen expresamente al reporte del usuario y no se presentan como una nueva ejecución local.
+Este documento conserva las iteraciones iniciales y añade el estado final confirmado por el usuario. E1–E5 no se volvieron a reproducir durante este cierre; sus resultados siguen atribuidos al reporte del usuario.
 
-La migración `database/migracion_dia4_ajustes.sql` fue reportada como aplicada. No se ejecutó ni se verificó contra MariaDB durante este cierre documental. La prueba de instalación aislada continúa pendiente.
+El 8 de diciembre de 2026 se ejecutó una instalación limpia en un datadir independiente con MariaDB 10.4.32, puerto localhost 3309. Se importaron `schema.sql`, `seed.sql` y `fuentes_dia4.sql`, en ese orden; los tres comandos terminaron correctamente. No se conectó a la instancia activa que contiene `preverix_db` y no se ejecutaron migraciones. Una primera tentativa en otra instancia aislada falló en `schema.sql` con error 1147 porque se revocaba un permiso ausente; se corrigió el esquema y la repetición desde un datadir nuevo pasó.
 
 ## Estado final confirmado de E1-E5
 
@@ -40,30 +40,36 @@ Los criterios oficiales describen lo que debe comprobarse; el estado final regis
 |---|---|
 | `php tests/php/extraction_verifier_test.php` | Superada; prueba unitaria del contrato y verificador, sin conexión a base de datos. Incluye vacantes, literales, detección de instrucciones no confiables, VR-6 y duplicados VR-7. |
 | `php tests/php/organization_scope_test.php` | Superada con SQLite en memoria; comprueba el aislamiento de consultas por organización, no el comportamiento de MariaDB. |
-| `php tests/php/extraction_persistence_test.php` | Superada con `PersistenceTestPDO`, un PDO simulado; prueba la lógica de persistencia, no la ejecución de procedimientos en MariaDB. |
-| `php -l` | En una fase anterior se informó sintaxis correcta para `app/services/ExtractionVerifier.php` y `tests/php/extraction_verifier_test.php`. No se repitió como parte de este cierre documental. |
-| Validación estática SQL | Se revisaron estáticamente el conteo de objetos, rutinas únicas/completas, parámetros y cuerpos de procedimientos, identificador DEMO canónico y grants definidos. No equivale a importar o ejecutar el SQL en MariaDB 10.4.32. |
-| `git diff --check` | Superado al cierre de esta actualización documental. |
+| `php tests/php/extraction_persistence_test.php` | Superada con `PersistenceTestPDO`, un PDO simulado; incluye el lote E1 con dos cargos/vínculos, título derivado solo desde literal, rechazo por falta de literal, cargo de otra fuente, cargo ambiguo, experiencia sin cargo, reprocesamiento idempotente y rollback simulado ante fallo. También compara estáticamente la rutina de `schema.sql` con la migración atómica. No ejecuta procedimientos en MariaDB. |
+| `php tests/php/title_context_test.php` | Superada; prueba de regresión para cláusulas contextuales, títulos y asociaciones de E2. |
+| `php tests/php/expedition_indicators_test.php` | Superada con SQLite en memoria; comprueba alcance de organización/expediente, exclusión de DEMO e historial y los cuatro conteos de P1. |
+| Sintaxis PHP | `php -l` superado para los archivos PHP de `app/` y `tests/php/` al cierre, incluidos `app/modules/expediente.php`, `app/services/ExpeditionIndicators.php` y `tests/php/expedition_indicators_test.php`. |
+| Validación estática SQL | Confirmada una sola definición completa de `registrar_extraccion_verificada` en cada script canónico/atómico/de corrección 1054; el cuerpo de `schema.sql` coincide con ambas migraciones. El esquema contiene ocho triggers y tres procedimientos. La paridad estática no valida la ejecución de una migración sobre una base Día 3. |
+| Instalación limpia MariaDB 10.4.32 | Superada en instancia y datadir temporales independientes: 14 tablas, ocho triggers, tres procedimientos. Se verificó `utf8mb4`, una organización real ID 1, una DEMO ID 2 con `DEMO-ORG-DIA4`, 15 afirmaciones activas con fuente real vinculadas al expediente 1 y cero cargos/personas/vínculos reales en el seed. La rutina de extracción quedó instalada con comentario `preverix_extraction_atomic_v1`. |
+| Permisos de los roles en instalación aislada | `SHOW GRANTS` mostró para `preverix_app` permisos explícitos de lectura/escritura acotada y `EXECUTE`, sin DML directo sobre afirmaciones; `preverix_mcp_ro` recibió SELECT de columnas específicas. No se crearon ni asignaron cuentas de conexión y no se consultaron grants de la base activa. |
+| `git diff --check` | Superado al cierre de los cambios. |
 | Contrato JSON y prompt v2 | Superados estructuralmente en la revisión anterior: raíz con dos propiedades, nueve campos exactos y enumeraciones conservadas; v2 declara versión 2.0, conserva un único `{{TEXTO_FUENTE}}` y no contiene marcador `[[PENDIENTE:`. |
 
 Las pruebas PHP locales no sustituyen una llamada a Gemini, una consulta real a MariaDB, la ejecución de procedimientos o una prueba de concurrencia.
 
 ## Validaciones manuales e integración contra MariaDB real
 
-Los resultados E1–E4 se reportaron como ejecuciones funcionales de PREVERIX con los registros persistidos y/o visibles en la aplicación, según el resultado específico de cada prueba. E5 se confirmó explícitamente mediante las herramientas MCP `buscar_cargos` y `ver_afirmaciones`, y el rechazo del INSERT por permisos. Estos resultados son distintos de las pruebas locales PHP descritas arriba. No se hizo una nueva conexión ni consulta directa a MariaDB al preparar este cierre, por lo que no se afirman conteos actuales ni el estado efectivo de las cuentas o grants.
+Los resultados E1–E4 se reportaron como ejecuciones funcionales de PREVERIX con los registros persistidos y/o visibles en la aplicación, según el resultado específico de cada prueba. E5 se confirmó explícitamente mediante las herramientas MCP `buscar_cargos` y `ver_afirmaciones`, y el rechazo del INSERT por permisos. Estos resultados son distintos de las pruebas locales PHP descritas arriba. No se reconectó a la instancia activa ni se consultaron de nuevo los resultados E1–E5; por ello no se afirman conteos actuales ni el estado efectivo de cuentas o grants de esa base.
+
+La instalación limpia sí se ejecutó en una instancia MariaDB 10.4.32 real, separada mediante datadir nuevo y puerto localhost 3309. La consulta confirmó los conteos indicados arriba. No fue una consulta ni una modificación de la base de trabajo `preverix_db`; tampoco se probaron las migraciones.
 
 ## Evidencia previa de solo lectura
 
-La última consulta de solo lectura documentada antes de E1 observó 14 tablas, 8 triggers, 3 procedimientos, 13 fuentes, 35 afirmaciones y 37 asociaciones. Esos conteos son históricos y no se consideran el estado actual. E1–E5 se reportan como realizadas después; en este cierre documental no se consultó MariaDB.
+La última consulta de solo lectura documentada antes de E1 observó 14 tablas, 8 triggers, 3 procedimientos, 13 fuentes, 35 afirmaciones y 37 asociaciones. Esos conteos son históricos y no se consideran el estado actual. E1–E5 se reportan como realizadas después. En este cierre solo se consultó la instancia de instalación aislada; la instancia activa no se consultó.
 
 La inspección previa identificó las fuentes DEMO-F-A/B/C como simuladas, con clasificación de evidencia independiente. Esta revisión no volvió a consultar fuentes ni fechas.
 
 ## Pendientes de validación
 
-1. Ejecutar una instalación limpia, aislada y reproducible en MariaDB 10.4.32, sin conectarse a `preverix_db`; incluir el orden `schema.sql`, `seed.sql`, `fuentes_dia4.sql`.
-2. Verificar en esa instalación la coherencia de procedimientos, triggers, restricciones, cuentas y roles. La validación estática no certifica el estado efectivo de MariaDB.
-3. Confirmar de forma controlada qué cuenta ejecutó la comprobación de INSERT de E5 y consultar el rol/grants efectivos; no se revisaron de nuevo durante el cierre.
-4. Probar transacciones y concurrencia de `registrar_extraccion_verificada` y `registrar_descarte_extraccion` en una base aislada autorizada.
+1. Probar en una base aislada que `registrar_extraccion_verificada` no confirma cada llamada cuando PHP controla el lote, que un error revierte todas las filas InnoDB y que las llamadas individuales conservan su transacción propia. La instalación confirma que la rutina se crea, no ese comportamiento de ejecución.
+2. Probar concurrencia e idempotencia de `registrar_extraccion_verificada` y `registrar_descarte_extraccion`; las pruebas PHP usan PDO simulado y no cubren carreras MariaDB.
+3. Verificar la ruta de actualización Día 3 mediante sus migraciones, sin aplicar migraciones en esta prueba de instalación nueva.
+4. Confirmar de forma controlada qué cuenta ejecutó la comprobación de INSERT de E5 y consultar roles/grants efectivos en la base activa; no se revisaron durante este cierre.
 5. Si se requiere documentar la visualización final de E2 en Directorio, realizar esa comprobación específica; el resultado final confirmado de E2 acredita el registro y sus experiencias, no una captura de esa pantalla.
 
 ## Seguridad y alcance
@@ -75,5 +81,5 @@ La inspección previa identificó las fuentes DEMO-F-A/B/C como simuladas, con c
 - VR-2 comprueba literal y valor. Para atributos estructurados de cargos/vacantes permite campos rotulados consecutivos bajo el encabezado inequívoco más cercano (`Vacante`, `Ficha de cargo`, `Cargo`, `Puesto`, entre otros); el cambio de encabezado gobierna los campos posteriores y evita cruzar vacantes. Mantiene el contexto conservador de perfil para vínculo/experiencia. Los campos o sujetos ambiguos se descartan.
 - VR-7 usa fuente, sujeto, atributo y valor como clave lógica, no el fragmento literal. La prueba local confirma equivalencia entre dos literales distintos para el mismo enunciado lógico. E4 fue confirmado por el usuario; no se verificaron colisiones concurrentes contra MariaDB.
 - Las previsualizaciones sin `verifier_version` o generadas por otra versión del verificador se invalidan antes de poder confirmarse.
-- No se modificaron P1-P4, el esquema, las migraciones, permisos ni datos en esta revisión.
+- La validación final modificó P1 para mostrar indicadores con alcance real/DEMO probado y corrigió el aprovisionamiento de roles en `schema.sql` tras reproducir el error 1147. La instalación y el seed se ejecutaron únicamente en una instancia aislada; no se conectó ni modificó la base activa ni se ejecutaron migraciones.
 - No se hizo commit ni push.

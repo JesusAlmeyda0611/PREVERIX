@@ -563,7 +563,7 @@ El Día 3 comprende expresamente las cuatro primeras pantallas descritas abajo. 
 ### Pantalla 1: Ficha del expediente (Día 3)
 
 - **Objetivo:** crear y consultar el expediente sin mezclar datos de ficha con afirmaciones.
-- **Elementos visibles:** cliente, país, oferta, objetivo, rutas R00/R01, profundidad, modo y formato de reporte; sus valores provienen del D0 o de decisiones del usuario expresamente permitidas.
+- **Elementos visibles:** cliente, país, oferta, objetivo, rutas R00/R01, profundidad, modo y formato de reporte; sus valores provienen del D0 o de decisiones del usuario expresamente permitidas. Incluye afirmaciones activas con fuente real vinculadas al expediente y cargos, personas y vínculos reales de la organización. Las consultas filtran fuente y naturaleza de las entidades; el conteo de afirmaciones filtra además expediente y organización. Como los vínculos no tienen `expediente_id`, los conteos de cargos, personas y vínculos son por organización, no exclusivos del expediente. Un conteo cero significa que no hay registros relacionados y no afirma que la organización carezca de esos cargos o personas.
 - **Campos:** `cliente`, `pais`, `oferta`, `objetivo`, `ruta`, `profundidad`, `modo`, `formato_reporte` y `organizacion_id`.
 - **Obligatorios:** cliente, país, oferta y objetivo. `pais` se persiste en `expedientes.pais`; es dato explícito del D0 para este caso.
 - **Acciones:** crear, consultar y editar la ficha; cambiar profundidad, modo o formato registra valor anterior y nuevo en `historial_decisiones_expediente`, sin usar el historial de afirmaciones.
@@ -600,10 +600,10 @@ El Día 3 comprende expresamente las cuatro primeras pantallas descritas abajo. 
 
 - **Vistas separadas:** Extractor con IA, Auditor y Agente estratega. La pantalla de extracción pertenece al cuarto componente oficial; la agrupación no añade un séptimo componente.
 - **Extractor (Día 4):** selecciona fuente registrada, presenta texto de entrada, propuestas aceptadas y descartadas por VR, muestra `instrucciones_detectadas` y etiqueta los datos simulados. El prompt fue completado por el autor; el servicio verifica su contrato antes de llamar a Gemini.
-- **Persistencia:** una segunda confirmación POST revalida fuente y afirmaciones y llama a `registrar_extraccion_verificada` y `registrar_descarte_extraccion`. El guardado queda protegido hasta detectar las columnas anulables y el procedimiento actualizado de `database/migracion_dia4_ajustes.sql`. P4 continúa usando `registrar_version_afirmacion`.
+- **Persistencia:** una segunda confirmación POST revalida y prevalida el lote; PHP controla una sola transacción alrededor de las llamadas aceptadas a `registrar_extraccion_verificada`, y persiste descartes mediante `registrar_descarte_extraccion`. El esquema canónico incluye `preverix_extraction_atomic_v1`; la migración atómica es para actualizar instalaciones existentes. P4 continúa usando `registrar_version_afirmacion`.
 - **Auditor y Agente estratega:** permanecen como vistas futuras no implementadas; el servidor MCP solo brinda consultas predefinidas de cargos y afirmaciones.
 - **Validaciones:** instrucciones de fuentes tratadas como datos no confiables; una respuesta inválida admite un solo reintento; estado y vigencia los determina código; ninguna fuente simulada confirma datos reales; no se automatizan contactos.
-- **Estado:** pantalla, servicios PHP y servidor MCP implementados. Los resultados E1–E5 fueron confirmados por el usuario y se documentan en `docs/pruebas-dia4.md`; no se volvieron a ejecutar durante esta actualización. La instalación aislada y la comprobación actual de cuentas/grants efectivos siguen pendientes.
+- **Estado:** pantalla, servicios PHP y servidor MCP implementados. Los resultados E1–E5 fueron confirmados por el usuario y se documentan en `docs/pruebas-dia4.md`; no se volvieron a ejecutar durante esta actualización. Se verificó la instalación limpia de los tres scripts en un datadir aislado MariaDB 10.4.32 y se consultaron los grants de los roles en esa instancia. No se ejecutaron migraciones, no se consultó la base activa y el esquema no crea ni asigna cuentas de conexión.
 - **Requisitos:** R-03, R-05, R-08, R-13, R-14, R-15, R-16 y R-18.
 
 ## 6. Trazabilidad entre requisitos y diseño

@@ -23,6 +23,8 @@ final class OrganizationScope
                         ON cargo_afirmacion_fuente_scope.fuente_id = cargo_afirmacion_scope.fuente_id
                     WHERE cargo_afirmacion_scope.cargo_id = cargo.cargo_id
                       AND cargo_afirmacion_scope.organizacion_id = :cargo_afirmacion_organizacion_id
+                      AND cargo_afirmacion_scope.es_historico = 0
+                      AND cargo_afirmacion_scope.estado_vigencia <> 'Histórico'
                       AND cargo_afirmacion_fuente_scope.es_simulada = :cargo_afirmacion_fuente_es_simulada
                 )
                 OR EXISTS (
@@ -87,6 +89,8 @@ final class OrganizationScope
                     INNER JOIN fuentes AS persona_afirmacion_fuente_scope
                         ON persona_afirmacion_fuente_scope.fuente_id = persona_afirmacion_scope.fuente_id
                     WHERE persona_afirmacion_scope.organizacion_id = :persona_afirmacion_organizacion_id
+                      AND persona_afirmacion_scope.es_historico = 0
+                      AND persona_afirmacion_scope.estado_vigencia <> 'Histórico'
                       AND (
                           persona_afirmacion_scope.sujeto = persona.nombre
                           OR (

@@ -335,10 +335,53 @@ try {
         );
         $afirmacionesQuery->execute([':organizacion_id' => $organizacionId]);
         $afirmacionesById = [];
+        $activeCargoClaimKeys = [];
+        $skipAfirmaciones = [];
+        $appendUniqueSource = static function (array &$afirmacion, array $source): void {
+            foreach ($afirmacion['fuentes'] as $existingSource) {
+                if ($existingSource['fuente_id'] === $source['fuente_id']) {
+                    return;
+                }
+            }
+            $afirmacion['fuentes'][] = $source;
+        };
 
         foreach ($afirmacionesQuery->fetchAll() as $row) {
             $afirmacionId = (int) $row['afirmacion_id'];
+            $source = [
+                'fuente_id' => (int) $row['fuente_asociada_id'],
+                'identificador_visible' => $row['fuente_identificador_visible'],
+                'tipo_fuente' => $row['tipo_fuente'],
+                'es_simulada' => (int) $row['es_simulada'],
+                'enlace_o_documento' => $row['enlace_o_documento'],
+                'resultado_revision_independencia' => $row['resultado_revision_independencia'],
+                'es_principal' => (int) $row['fuente_asociada_id'] === (int) $row['fuente_principal_id'],
+            ];
+            if (isset($skipAfirmaciones[$afirmacionId])) {
+                $appendUniqueSource(
+                    $afirmacionesById[$skipAfirmaciones[$afirmacionId]],
+                    $source
+                );
+                continue;
+            }
             if (!isset($afirmacionesById[$afirmacionId])) {
+                $claimKey = null;
+                if ((int) $row['es_historico'] === 0) {
+                    $claimKey = (int) $row['cargo_id'] . '|' . mb_strtolower(
+                        trim(preg_replace('/[\p{Z}\s]+/u', ' ', $row['sujeto'] . '|' . $row['atributo'] . '|' . $row['valor'])),
+                        'UTF-8'
+                    );
+                    if (isset($activeCargoClaimKeys[$claimKey])) {
+                        $skipAfirmaciones[$afirmacionId] = $activeCargoClaimKeys[$claimKey];
+                        $appendUniqueSource(
+                            $afirmacionesById[$activeCargoClaimKeys[$claimKey]],
+                            $source
+                        );
+                        continue;
+                    }
+                    $activeCargoClaimKeys[$claimKey] = $afirmacionId;
+                }
+
                 $afirmacionesById[$afirmacionId] = [
                     'cargo_id' => (int) $row['cargo_id'],
                     'sujeto' => $row['sujeto'],
@@ -353,15 +396,7 @@ try {
                 ];
             }
 
-            $afirmacionesById[$afirmacionId]['fuentes'][] = [
-                'fuente_id' => (int) $row['fuente_asociada_id'],
-                'identificador_visible' => $row['fuente_identificador_visible'],
-                'tipo_fuente' => $row['tipo_fuente'],
-                'es_simulada' => (int) $row['es_simulada'],
-                'enlace_o_documento' => $row['enlace_o_documento'],
-                'resultado_revision_independencia' => $row['resultado_revision_independencia'],
-                'es_principal' => (int) $row['fuente_asociada_id'] === (int) $row['fuente_principal_id'],
-            ];
+            $appendUniqueSource($afirmacionesById[$afirmacionId], $source);
         }
 
         foreach ($afirmacionesById as $afirmacion) {

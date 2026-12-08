@@ -398,6 +398,19 @@ p {
     margin-bottom: 17px;
 }
 
+.summary-row-indicators {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.summary-row-indicators .summary-card {
+    min-height: 112px;
+}
+
+.summary-row-indicators .summary-card strong {
+    margin-top: 8px;
+    font-size: 25px;
+}
+
 .summary-card,
 .form-card,
 .side-card,
@@ -1048,6 +1061,10 @@ p {
 @media (max-width: 1080px) {
     .content-grid {
         grid-template-columns: minmax(0, 1fr) 230px;
+    }
+
+    .summary-row-indicators {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .page-content {

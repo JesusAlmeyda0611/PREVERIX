@@ -72,7 +72,8 @@ final class ExtractionVerifier
                 continue;
             }
 
-            $vr5Reason = $this->vr5ValidateEntityRules($claim);
+            $vr5Reason = $this->vr5NormalizeContextualTitle($claim, $sourceText)
+                ?? $this->vr5ValidateEntityRules($claim);
             if ($vr5Reason !== null) {
                 $discarded[] = $this->vr8RecordDiscard($source, $claim, 'VR-5', $vr5Reason);
                 continue;
@@ -565,7 +566,6 @@ final class ExtractionVerifier
         if ($claim->atributo === 'vinculo' && $claim->sujeto_tipo !== 'persona') {
             return 'Un vínculo debe tener una persona como sujeto explícito.';
         }
-
         if (
             $claim->es_vacante
             && (
@@ -575,6 +575,72 @@ final class ExtractionVerifier
             )
         ) {
             return 'Una vacante debe ser un cargo sin persona titular ni vínculo.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Detecta cláusulas contextuales incorporadas al final de un título
+     * (p. ej. «en la compañía minera del caso») y devuelve el título limpio,
+     * o null cuando el título no arrastra contexto.
+     */
+    public static function stripContextualTitleSuffix(string $title): ?string
+    {
+        $title = trim($title);
+        if ($title === '') {
+            return null;
+        }
+
+        $pattern =
+            '/[\s]+(?:en|dentro\s+de|para|de\s+la|de\s+el|del)[\s]+'
+            . '(?:la[\s]+|el[\s]+|los[\s]+|las[\s]+|una[\s]+|un[\s]+)?'
+            . '(?:compa[nñ][íi]as?|empresas?|organizaci[oó]n(?:es)?|casos?|mineras?'
+            . '|unidad(?:es)?|instituci[oó]n(?:es)?|entidad(?:es)?|grupos?|corporaci[oó]n(?:es)?)'
+            . '\b.*$/iu';
+
+        if (preg_match($pattern, $title, $matches) !== 1) {
+            return null;
+        }
+
+        $clean = trim(mb_substr($title, 0, mb_strlen($title) - mb_strlen($matches[0])));
+        if ($clean === '' || self::normalizeWhitespace($clean) === self::normalizeWhitespace($title)) {
+            return null;
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Limpia cláusulas contextuales del valor de un título de cargo o del cargo
+     * referido por un vínculo. El título limpio debe aparecer literalmente en
+     * la fuente; en caso contrario la afirmación se descarta por VR-5.
+     */
+    private function vr5NormalizeContextualTitle(stdClass $claim, string $sourceText): ?string
+    {
+        $isCargoTitle = $claim->sujeto_tipo === 'cargo' && $claim->atributo === 'titulo';
+        $isPersonLink = $claim->sujeto_tipo === 'persona' && $claim->atributo === 'vinculo';
+        if (!$isCargoTitle && !$isPersonLink) {
+            return null;
+        }
+
+        $clean = self::stripContextualTitleSuffix($claim->valor);
+        if ($clean === null) {
+            return null;
+        }
+
+        if (!$this->vr2ContainsLiteral($sourceText, $clean)) {
+            return 'El título «' . $claim->valor
+                . '» arrastra una cláusula contextual y el título limpio «' . $clean
+                . '» no aparece literalmente en la fuente.';
+        }
+
+        $originalValor = $claim->valor;
+        $claim->valor = $clean;
+        if ($isCargoTitle
+            && self::normalizeWhitespace($claim->sujeto) === self::normalizeWhitespace($originalValor)
+        ) {
+            $claim->sujeto = $clean;
         }
 
         return null;

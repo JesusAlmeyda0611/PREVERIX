@@ -25,7 +25,7 @@ El PMV organiza un expediente comercial verificable, muestra vacíos de investig
 5. Auditor.
 6. Agente estratega.
 
-P1 y P4 conservan su lógica; P2 y P3 muestran «No consignado» cuando familia o nivel no están registrados. El extractor utiliza `prompts/extractor_v2.md`; la versión 1 se conserva. El autor recibió asistencia de ChatGPT en la elaboración y revisión de borradores, y revisa el contenido final. Los resultados confirmados de E1–E5 y sus límites se resumen en [docs/pruebas-dia4.md](docs/pruebas-dia4.md). La instalación aislada completa sigue pendiente de validación.
+P1 conserva la ficha editable y muestra indicadores de evidencia real vinculada al expediente, sin contar fuentes ni entidades DEMO. P4 mantiene su lógica; P2 y P3 muestran «No consignado» cuando familia o nivel no están registrados. El extractor utiliza `prompts/extractor_v2.md`; la versión 1 se conserva. El autor recibió asistencia de ChatGPT en la elaboración y revisión de borradores, y revisa el contenido final. Los resultados confirmados de E1–E5 y sus límites se resumen en [docs/pruebas-dia4.md](docs/pruebas-dia4.md). La instalación nueva se verificó en una instancia aislada MariaDB 10.4.32; esto no acredita el estado de `preverix_db` activa ni la provisión de cuentas de conexión.
 
 ## Entorno del Día 3
 
@@ -88,6 +88,8 @@ preverix-almeyda/
 │   ├── seed.sql
 │   ├── migracion_dia4.sql
 │   ├── migracion_dia4_ajustes.sql
+│   ├── migracion_dia4_atomico.sql
+│   ├── migracion_dia4_personas_es_simulada.sql
 │   └── fuentes_dia4.sql
 ├── .env.example                  # plantilla sin credenciales
 ├── .vscode/mcp.json              # configuración local del servidor MCP
@@ -113,11 +115,11 @@ preverix-almeyda/
 
 ## Pantallas implementadas
 
-- **P1 — Ficha del expediente:** consulta y permite editar los campos autorizados del expediente: cliente, país, oferta, ruta, objetivo, profundidad, modo y formato del reporte. La ficha no sustituye ni contiene las afirmaciones y sus fuentes.
+- **P1 — Ficha del expediente:** consulta y permite editar los campos autorizados del expediente: cliente, país, oferta, ruta, objetivo, profundidad, modo y formato del reporte. Muestra afirmaciones activas con fuente real vinculadas al expediente y cargos, personas y vínculos reales asociados a la organización. Como los vínculos no tienen `expediente_id`, esos tres conteos son por organización y no se presentan como una relación exclusiva con el expediente. Cero significa que no hay registros vinculados, no que la organización carezca de esos cargos o personas. La ficha no sustituye ni contiene las afirmaciones y sus fuentes.
 - **P2 — Directorio:** consulta cargos, personas y vínculos como registros distintos; permite buscar y filtrar, muestra etiquetas para estados/datos simulados y presenta «No consignado» cuando familia o nivel son `NULL`.
 - **P3 — Detalle con evidencia:** desde un cargo o persona de P2 muestra afirmaciones, fuentes y el historial de versiones. Las fechas del dato y de consulta se presentan por separado; los campos nulos se muestran como «No consignado».
 - **P4 — Registrar o corregir afirmaciones:** permite registrar fuentes y afirmaciones, asociar fuentes y corregir una afirmación mediante una nueva versión. Las afirmaciones y sus asociaciones se guardan mediante `registrar_version_afirmacion`, no mediante escrituras directas desde PHP a esas tablas.
-- **Día 4 — Extraer afirmaciones:** previsualiza propuestas con CSRF, selección de fuente, verificación VR y etiquetas DEMO. Una confirmación separada revalida los resultados y usa `registrar_extraccion_verificada` y `registrar_descarte_extraccion`; solo se habilitará el guardado cuando el esquema detecte la migración incremental aplicada.
+- **Día 4 — Extraer afirmaciones:** previsualiza propuestas con CSRF, selección de fuente, verificación VR y etiquetas DEMO. Una confirmación separada revalida y prevalida el lote completo; las afirmaciones aceptadas se guardan en una única transacción mediante `registrar_extraccion_verificada`. Si una llamada falla, PHP revierte el lote. El esquema debe detectar el marcador de versión atómica antes de habilitar el guardado.
 
 ## Instalación normal
 
@@ -127,7 +129,7 @@ Para una instalación nueva, usa estos archivos en este orden:
 2. `database/seed.sql`
 3. `database/fuentes_dia4.sql` para cargar las tres fuentes adicionales del Día 4.
 
-`schema.sql` crea la base `preverix_db`, sus 14 tablas, ocho triggers, tres procedimientos y los permisos del definidor y de los roles de aplicación y MCP de solo lectura. Requiere una cuenta administrativa de MariaDB para crear la cuenta bloqueada del definidor, los roles y los permisos. El esquema crea los roles `preverix_app` y `preverix_mcp_ro`, pero no crea las cuentas de conexión ni les asigna roles; un administrador debe provisionar cuentas locales y asignar a cada una su rol correspondiente. Importa el esquema en una base nueva o vacía; no está diseñado para aplicarse sobre una instalación parcial o poblada.
+`schema.sql` crea la base `preverix_db`, sus 14 tablas, ocho triggers, tres procedimientos y los permisos del definidor y de los roles de aplicación y MCP de solo lectura. La rutina de extracción en este esquema ya respeta la transacción externa del lote. Requiere una cuenta administrativa de MariaDB para crear la cuenta bloqueada del definidor, los roles y los permisos. Crea `preverix_app` y `preverix_mcp_ro` sin `IF NOT EXISTS` y concede permisos explícitos; no intenta revocar permisos que todavía no existen. Si alguno de esos nombres de rol ya existe en el servidor, detén la instalación e inspecciónalo antes de continuar; el esquema no borra roles ni sanea privilegios previos. Tampoco crea las cuentas de conexión ni les asigna roles: un administrador debe provisionarlas por separado. Importa el esquema en una base nueva con nombres de rol disponibles; no está diseñado para aplicarse sobre una instalación parcial o poblada.
 
 `seed.sql` carga los registros iniciales, incluidas dos organizaciones: Minera Las Bambas S.A. (ID 1, real) y la organización demostrativa PREVERIX (ID 2). También carga fuentes, entidades, vínculos y afirmaciones con sus asociaciones. Se ejecuta **una sola vez y únicamente sobre tablas vacías**; no es idempotente. `fuentes_dia4.sql` agrega DEMO-F-A/B/C y no inserta afirmaciones.
 
@@ -172,9 +174,9 @@ Contenido previsto en el seed:
 
 Las 31 filas/versiones corresponden a 30 afirmaciones lógicas, porque una afirmación de demostración tiene dos versiones. El seed contiene la versión corregida y conserva la anterior como histórica.
 
-**Estado de la instalación limpia:** una referencia histórica menciona `preverix_instalacion_test`, pero no se dispone aquí de evidencia reproducible para certificar esa ejecución. No se considera una prueba de instalación confirmada. La prueba aislada en MariaDB 10.4.32 sigue pendiente.
+**Instalación limpia aislada comprobada:** el 8 de diciembre de 2026 se inicializó un datadir nuevo en `%TEMP%` y una instancia local MariaDB 10.4.32 en el puerto 3309, separada de las instancias existentes. En esa instancia se importaron, en orden, `schema.sql`, `seed.sql` y `fuentes_dia4.sql`, sin migraciones. Las tres importaciones terminaron correctamente. Se verificaron 14 tablas, ocho triggers, tres procedimientos, dos organizaciones (ID 1 real e ID 2 `DEMO-ORG-DIA4`, demostrativa y única), 15 afirmaciones activas con fuente real para el expediente 1 y cero cargos, personas o vínculos reales en el seed. `SHOW GRANTS` confirmó privilegios explícitos del rol de aplicación y SELECT de columnas del rol MCP; el esquema no creó ni asignó cuentas de conexión. Una primera carga en otro datadir se detuvo con error MariaDB 1147 al revocar un permiso inexistente; se corrigió el esquema y la repetición limpia terminó correctamente. La instancia final se detuvo y los datadirs temporales se conservaron. Esta prueba no consultó ni modificó la base activa.
 
-`migracion_dia4.sql` y `migracion_dia4_ajustes.sql` son scripts de actualización para bases existentes de Día 3/Día 4, respectivamente; **no** forman parte de la instalación nueva descrita arriba. No ejecutar esas migraciones sobre una base recién creada con el esquema actualizado. Los scripts SQL usan el nombre `preverix_db`; una prueba con otro nombre debe usar copias temporales revisadas para sustituir todas las referencias, sin tocar el original.
+`migracion_dia4.sql`, `migracion_dia4_ajustes.sql`, `migracion_dia4_atomico.sql` y `migracion_dia4_personas_es_simulada.sql` son scripts de actualización para bases existentes de Día 3/Día 4; **no** forman parte de la instalación nueva descrita arriba. Para una instalación nueva basta `schema.sql`, `seed.sql` y `fuentes_dia4.sql`. No ejecutar migraciones sobre una base recién creada con el esquema actualizado. Los scripts SQL usan el nombre `preverix_db`; una prueba con otro nombre debe usar copias temporales revisadas para sustituir todas las referencias, sin tocar el original.
 
 ### Actualización de una base existente
 
@@ -200,7 +202,35 @@ Antes de aplicarla, detener la aplicación, verificar que se apunta a `preverix_
 "C:\xampp\mysql\bin\mysql.exe" --host=127.0.0.1 --port=3307 --user=USUARIO_ADMINISTRATIVO -p preverix_db < "C:\Users\Jesus\Documents\preverix-almeyda\database\migracion_dia4_ajustes.sql"
 ```
 
-La opción `-p` solicita la contraseña de forma interactiva. Después, revisar columnas, rutina y grants antes de reanudar la aplicación. Si la migración informa un error, detenerse e inspeccionar qué sentencias se aplicaron; no volver a ejecutar el archivo completo a ciegas. La pantalla valida las dos columnas anulables y el comentario de versión de la rutina antes de efectuar su primera escritura; si no detecta ambos cambios, no guarda.
+La opción `-p` solicita la contraseña de forma interactiva. Después, revisar columnas, rutina y grants antes de reanudar la aplicación. Si la migración informa un error, detenerse e inspeccionar qué sentencias se aplicaron; no volver a ejecutar el archivo completo a ciegas. La pantalla valida las dos columnas anulables y el comentario `preverix_extraction_atomic_v1` de la rutina antes de efectuar su primera escritura; si no detecta ambos cambios, no guarda.
+
+### Migración incremental de atomicidad del extractor
+
+`database/migracion_dia4_atomico.sql` reemplaza únicamente `registrar_extraccion_verificada` para que no confirme ni revierta por su cuenta cuando PHP controla un lote transaccional. En llamadas normales sin ese control, la rutina conserva su propia transacción. La migración no cambia tablas, datos, reglas VR ni permisos de escritura directa; reotorga `EXECUTE` al rol de aplicación y al definidor. Aplicarla una sola vez, después de `migracion_dia4_ajustes.sql`, sobre una base existente compatible con el Día 4. No ejecutarla durante esta actualización documental ni sobre la base activa sin respaldo. La instalación nueva obtiene la rutina desde `schema.sql`.
+
+La aplicación prevalida antes de iniciar la transacción: origen y naturaleza, título/cargo, persona y asociación del vínculo. Si el título explícito de un vínculo aparece literalmente en la fuente y no existe otra afirmación inequívoca, el extractor propone internamente una afirmación de cargo con el mismo fragmento literal, idioma indicado por la propuesta y sin traducción inventada. Una ambigüedad, falta de evidencia o rechazo del procedimiento aborta todo el lote aceptado. La prueba PHP simula el rollback; no certifica el comportamiento de MariaDB 10.4.32.
+
+### Corrección del error 1054 en `personas`
+
+`database/migracion_dia4_personas_es_simulada.sql` reemplaza únicamente `registrar_extraccion_verificada` con la definición atómica vigente. En las validaciones de personas, el nombre correcto de la columna es `personas.es_simulada`; `es_simulado` corresponde a `cargos`. La migración no modifica filas ni otros procedimientos y vuelve a otorgar `EXECUTE` al rol de aplicación y al definidor. No se ha ejecutado ni verificado contra la base activa.
+
+Como MariaDB reemplaza el cuerpo completo de un procedimiento, este archivo se genera desde la definición canónica de `migracion_dia4_atomico.sql`. Antes de aplicarlo, comparar `SHOW CREATE PROCEDURE` con esa definición y confirmar que la rutina instalada coincide salvo por las dos referencias de columna señaladas. Si existen otras diferencias, detenerse y reconciliar la definición; no sobrescribir la rutina con una versión que pueda perder cambios locales.
+
+Después, detener la aplicación, comprobar que el respaldo está disponible y confirmar que la sesión apunta a `preverix_db` en MariaDB 10.4.32. Desde `cmd.exe`, situado en la raíz del repositorio, ejecutar una sola vez con una cuenta administrativa:
+
+```text
+"C:\xampp\mysql\bin\mysql.exe" --host=127.0.0.1 --port=3307 --user=USUARIO_ADMINISTRATIVO -p preverix_db < "database\migracion_dia4_personas_es_simulada.sql"
+```
+
+`-p` solicita la contraseña de forma interactiva. Después, volver a conectarse a la misma base y ejecutar:
+
+```sql
+SHOW COLUMNS FROM preverix_db.personas LIKE 'es_simulada';
+SHOW COLUMNS FROM preverix_db.personas LIKE 'es_simulado';
+SHOW CREATE PROCEDURE preverix_db.registrar_extraccion_verificada\G
+```
+
+La primera consulta debe mostrar `es_simulada`, la segunda no debe devolver filas y el cuerpo de `SHOW CREATE PROCEDURE` debe usar `personas.es_simulada` en las dos validaciones corregidas. Si la importación falla, detenerse y revisar el estado antes de reintentar; no repetir la migración a ciegas.
 
 ## Configuración de PHP
 
@@ -265,7 +295,7 @@ La bitácora diferencia las pruebas funcionales reportadas, las revisiones está
 | V4 — Corrección versionada | Se reportó la corrección del registro DEMO `#19` mediante la nueva versión `#32`; P3 mostró la anterior como histórica y la nueva como vigente. |
 | V5 — Estados distintos | Se reportó la visualización diferenciada de `Confirmado por el cliente` y `Sugerido por PREVERIX`, con los registros demostrativos identificados como `SIMULADO`. |
 
-Los resultados funcionales V1–V5 se consignan como reportados en la bitácora; no se reprodujeron durante la redacción de este README. El conteo de tablas, triggers, procedimientos y asociaciones puede comprobarse estáticamente en los archivos SQL, pero esa revisión no sustituye una importación o consulta a la base. Aunque existe una referencia histórica a `preverix_instalacion_test`, no hay evidencia reproducible disponible para certificar esa prueba; la instalación aislada en MariaDB 10.4.32 sigue pendiente.
+Los resultados funcionales V1–V5 se consignan como reportados en la bitácora; no se reprodujeron durante la redacción de este README. La importación aislada descrita arriba sí es evidencia de ejecución real de los tres scripts sobre MariaDB 10.4.32, pero no verifica migraciones de actualización, la transacción de persistencia del extractor ante fallos ni la instalación de cuentas de aplicación/MCP.
 
 ## Día 4: extractor y MCP
 

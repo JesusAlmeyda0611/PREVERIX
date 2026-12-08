@@ -444,7 +444,7 @@ El trabajo exclusivo del Día 3 abarca T-001, T-002, T-005 a T-016 y las tareas 
 
 ## FASE 8. Preparación e implementación del Día 4
 
-Las tareas de esta fase se evalúan individualmente contra sus criterios verificables. El extractor, el verificador y el servidor MCP están implementados; los resultados E1–E5 fueron confirmados por el usuario y están documentados en `docs/pruebas-dia4.md`. La falta de capturas/logs originales en el repositorio, la instalación aislada pendiente y la ausencia de una consulta reciente de cuentas/grants impiden considerar completadas tareas cuyos criterios exigen esa evidencia. La ejecución de E1–E5 no certifica por sí sola una instalación nueva.
+Las tareas de esta fase se evalúan individualmente contra sus criterios verificables. El extractor, el verificador y el servidor MCP están implementados; los resultados E1–E5 fueron confirmados por el usuario y están documentados en `docs/pruebas-dia4.md`. La instalación nueva de schema, seed y fuentes se verificó en MariaDB 10.4.32 aislada (T-056). T-054 permanece pendiente de evidencia reproducible de E1–E5 y T-055 corresponde a una actualización desde Día 3 que no se aplicó. La prueba aislada no certifica el estado de la base activa ni las transacciones/concurrencia de la persistencia.
 
 - [ ] T-047
 
@@ -527,25 +527,34 @@ Las tareas de esta fase se evalúan individualmente contra sus criterios verific
 - **Dependencias:** T-048.
 - **Criterio de finalización verificable:** Se conserva el historial previo, se valida el esquema resultante y se registra evidencia antes/después; esta tarea no está realizada por el mero hecho de crear el archivo SQL.
 
+- [x] T-056
+
+- **Nombre:** Validar instalación limpia aislada en MariaDB 10.4.32.
+- **Descripción:** Inicializar un datadir independiente y una instancia local separada de la instancia activa que contiene `preverix_db`; importar en orden `schema.sql`, `seed.sql` y `fuentes_dia4.sql`, sin ejecutar migraciones ni borrar la base temporal.
+- **Requisitos relacionados:** R-01, R-02, R-09, R-12 y R-15.
+- **Invariantes relacionados:** INV-1 a INV-8.
+- **Dependencias:** T-039, T-040, T-048 y T-049.
+- **Criterio de finalización verificable:** Las tres importaciones terminan correctamente en MariaDB 10.4.32; existen 14 tablas, ocho triggers y tres procedimientos; la organización real queda como ID 1, la DEMO canónica como ID 2 sin duplicados; la consulta de P1 devuelve 15 afirmaciones activas con fuente real y cero cargos, personas o vínculos reales para el seed. Se verifican los grants de roles de aplicación/MCP y se detiene la instancia aislada. No acredita la ejecución de migraciones ni el estado de cuentas de la base activa.
+
 ## Matriz de cobertura de requisitos
 
 | Requisito | Tareas principales |
 |---|---|
-| R-01 | T-005, T-006, T-012, T-013, T-039, T-040, T-042, T-043 |
-| R-02 | T-005, T-006, T-014, T-015, T-039, T-040, T-042, T-043 |
+| R-01 | T-005, T-006, T-012, T-013, T-039, T-040, T-042, T-043, T-056 |
+| R-02 | T-005, T-006, T-014, T-015, T-039, T-040, T-042, T-043, T-056 |
 | R-03 | T-017, T-018, T-019, T-021, T-047, T-050, T-051, T-052 |
 | R-04 | T-008, T-012, T-013, T-040, T-042, T-043, T-047, T-048, T-049, T-052 |
 | R-05 | T-005, T-006, T-013, T-025, T-036, T-039, T-040 |
 | R-06 | T-007, T-008, T-012, T-039, T-040, T-042 |
 | R-07 | T-010, T-023, T-035, T-039, T-040, T-042, T-043 |
 | R-08 | T-025, T-036 |
-| R-09 | T-011, T-016, T-038, T-042, T-044 |
+| R-09 | T-011, T-016, T-038, T-042, T-044, T-056 |
 | R-10 | T-005, T-006, T-011, T-016, T-030 |
 | R-11 | T-008, T-013, T-015, T-036, T-039, T-042, T-043 |
-| R-12 | T-009, T-013, T-034, T-039, T-042, T-043 |
+| R-12 | T-009, T-013, T-034, T-039, T-042, T-043, T-056 |
 | R-13 | T-024, T-025, T-026 |
 | R-14 | T-005, T-006, T-013, T-027, T-028, T-029 |
-| R-15 | T-017, T-018, T-019, T-020, T-036, T-047, T-048, T-049, T-050, T-051, T-052, T-054 |
+| R-15 | T-017, T-018, T-019, T-020, T-036, T-047, T-048, T-049, T-050, T-051, T-052, T-054, T-056 |
 | R-16 | T-024, T-028, T-040 |
 | R-17 | T-015, T-022, T-023, T-028, T-042 |
 | R-18 | T-005, T-006, T-013, T-022, T-027, T-029 |

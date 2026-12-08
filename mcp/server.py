@@ -123,6 +123,25 @@ def buscar_cargos(
           AND (%s = 0 OR NOT EXISTS (
               SELECT 1 FROM vinculos AS titular WHERE titular.cargo_id = cargo.cargo_id
           ))
+          AND NOT (
+              EXISTS (
+                  SELECT 1
+                  FROM afirmaciones AS historica
+                  WHERE historica.cargo_id = cargo.cargo_id
+                    AND historica.estado_vigencia = 'Histórico'
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM afirmaciones AS vigente
+                  WHERE vigente.cargo_id = cargo.cargo_id
+                    AND vigente.estado_vigencia <> 'Histórico'
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM vinculos AS titular_actual
+                  WHERE titular_actual.cargo_id = cargo.cargo_id
+              )
+          )
         ORDER BY cargo.titulo_original, cargo.cargo_id
         LIMIT 100
     """

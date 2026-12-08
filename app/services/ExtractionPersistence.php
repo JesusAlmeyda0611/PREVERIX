@@ -31,10 +31,10 @@ final class ExtractionPersistence
         $schema = $statement->fetch();
         if (!is_array($schema)
             || (int) $schema['nullable_columns'] !== 2
-            || $schema['procedure_comment'] !== 'preverix_extraction_nullable_v1'
+            || $schema['procedure_comment'] !== 'preverix_extraction_atomic_v1'
         ) {
             throw new RuntimeException(
-                'La persistencia requiere database/migracion_dia4_ajustes.sql aplicada y verificada; no se guardó ningún registro.'
+                'La persistencia atómica requiere database/migracion_dia4_atomico.sql aplicada y verificada; no se guardó ningún registro.'
             );
         }
     }
@@ -135,6 +135,441 @@ final class ExtractionPersistence
         return array_column($items, 'index');
     }
 
+    public function prepareAcceptedBatch(
+        array $accepted,
+        array $source,
+        int $organizationId,
+        string $sourceText,
+        array $instructions,
+        ExtractionVerifier $verifier,
+        ?callable $existsInDatabase = null
+    ): array {
+        $sourceId = filter_var(
+            $source['fuente_id'] ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($sourceId === false) {
+            throw new RuntimeException('No se puede validar el lote sin una fuente válida.');
+        }
+
+        $accepted = array_values($accepted);
+        $links = [];
+        foreach ($accepted as $index => $item) {
+            $claim = $item['afirmacion'] ?? null;
+            if (!$claim instanceof stdClass) {
+                throw new InvalidArgumentException('La propuesta aceptada no tiene una afirmación válida.');
+            }
+            if ($claim->atributo !== 'vinculo' || $claim->sujeto_tipo !== 'persona') {
+                continue;
+            }
+            if (($item['crea_vinculo'] ?? false) !== true || $claim->es_vacante) {
+                throw new RuntimeException('El vínculo no fue aceptado como relación explícita verificable.');
+            }
+            if ($claim->valor === ''
+                || !$verifier->vr2ContainsLiteral($sourceText, $claim->texto_literal)
+                || !$verifier->vr2ContainsLiteral($claim->texto_literal, $claim->valor)
+            ) {
+                throw new RuntimeException(
+                    'No se puede resolver el vínculo de «' . $claim->sujeto
+                    . '»: el título «' . $claim->valor . '» no está respaldado literalmente.'
+                );
+            }
+            $links[$index] = $claim;
+        }
+
+        $derivedDuplicates = [];
+        foreach ($links as $claim) {
+            $linkTitle = ExtractionVerifier::stripContextualTitleSuffix($claim->valor) ?? $claim->valor;
+            if ($linkTitle !== $claim->valor
+                && !$verifier->vr2ContainsLiteral($sourceText, $linkTitle)
+            ) {
+                throw new RuntimeException(
+                    'No se puede resolver el vínculo de «' . $claim->sujeto
+                    . '»: el título «' . $linkTitle . '» sin la cláusula contextual no está respaldado literalmente.'
+                );
+            }
+            $claim->valor = $linkTitle;
+            $matchingTitles = [];
+            $sameTitleDifferentLanguage = false;
+            foreach ($accepted as $item) {
+                $candidate = $item['afirmacion'] ?? null;
+                if (!$candidate instanceof stdClass
+                    || $candidate->sujeto_tipo !== 'cargo'
+                    || $candidate->atributo !== 'titulo'
+                    || $candidate->valor !== $claim->valor
+                ) {
+                    continue;
+                }
+                if (self::normalizeSubject($candidate->sujeto) !== self::normalizeSubject($claim->valor)) {
+                    throw new RuntimeException(
+                        'El vínculo de «' . $claim->sujeto
+                        . '» coincide con un título cuya entidad cargo no es inequívoca.'
+                    );
+                }
+                if ($candidate->idioma !== $claim->idioma) {
+                    $sameTitleDifferentLanguage = true;
+                    continue;
+                }
+                $matchingTitles[] = $candidate;
+            }
+
+            if (count($matchingTitles) > 1) {
+                throw new RuntimeException(
+                    'El vínculo de «' . $claim->sujeto
+                    . '» coincide con más de una afirmación de cargo del mismo título.'
+                );
+            }
+            if (count($matchingTitles) === 1) {
+                if ($matchingTitles[0]->es_inferencia || $matchingTitles[0]->es_vacante) {
+                    throw new RuntimeException(
+                        'El vínculo de «' . $claim->sujeto
+                        . '» no puede asociarse a un título inferido o a una vacante.'
+                    );
+                }
+                continue;
+            }
+            if ($sameTitleDifferentLanguage) {
+                throw new RuntimeException(
+                    'El idioma del cargo «' . $claim->valor
+                    . '» es ambiguo; falta una afirmación de título compatible con el vínculo.'
+                );
+            }
+
+            $derivedTitle = (object) [
+                'sujeto_tipo' => 'cargo',
+                'sujeto' => $claim->valor,
+                'atributo' => 'titulo',
+                'valor' => $claim->valor,
+                'texto_literal' => $claim->texto_literal,
+                'idioma' => $claim->idioma,
+                'traduccion_es' => null,
+                'es_inferencia' => false,
+                'es_vacante' => false,
+            ];
+            $derived = $verifier->verify(
+                (object) [
+                    'afirmaciones' => [$derivedTitle],
+                    'instrucciones_detectadas' => array_values($instructions),
+                ],
+                $sourceText,
+                $source,
+                $existsInDatabase
+            );
+            if (count($derived['aceptadas']) === 1) {
+                $accepted[] = $derived['aceptadas'][0];
+                continue;
+            }
+
+            $reason = $derived['descartadas'][0] ?? null;
+            if (is_array($reason) && ($reason['codigo_vr'] ?? null) === 'VR-7') {
+                $derivedDuplicates[self::cargoTitleKey($claim->valor, $claim->idioma)] = true;
+                continue;
+            }
+            $detail = is_array($reason) ? (string) ($reason['motivo'] ?? '') : '';
+            throw new RuntimeException(
+                'No se puede persistir el vínculo de «' . $claim->sujeto
+                . '»: falta una afirmación inequívoca del cargo «' . $claim->valor . '».'
+                . ($detail !== '' ? ' ' . $detail : '')
+            );
+        }
+
+        $cargoPayloads = self::buildEntityPayloads($accepted, $sourceText, $verifier);
+        $titleBindings = [];
+        foreach ($accepted as $index => $item) {
+            $claim = $item['afirmacion'];
+            if ($claim->sujeto_tipo !== 'cargo' || $claim->atributo !== 'titulo') {
+                continue;
+            }
+            $titleKey = self::cargoTitleKey($claim->valor, $claim->idioma);
+            $subjectKey = self::normalizeSubject($claim->sujeto);
+            if (isset($titleBindings[$titleKey])
+                && $titleBindings[$titleKey]['subject_key'] !== $subjectKey
+            ) {
+                throw new RuntimeException(
+                    'El título «' . $claim->valor . '» corresponde a más de un cargo posible.'
+                );
+            }
+            $titleBindings[$titleKey] = [
+                'subject_key' => $subjectKey,
+                'title' => $claim->valor,
+                'language' => $claim->idioma,
+            ];
+        }
+
+        foreach ($links as $claim) {
+            $titleKey = self::cargoTitleKey($claim->valor, $claim->idioma);
+            if (!isset($titleBindings[$titleKey]) && !isset($derivedDuplicates[$titleKey])) {
+                throw new RuntimeException(
+                    'No se pudo preparar la afirmación de cargo requerida por el vínculo de «'
+                    . $claim->sujeto . '».'
+                );
+            }
+            if (isset($derivedDuplicates[$titleKey]) && !isset($titleBindings[$titleKey])) {
+                $titleBindings[$titleKey] = [
+                    'subject_key' => self::normalizeSubject($claim->valor),
+                    'title' => $claim->valor,
+                    'language' => $claim->idioma,
+                ];
+            }
+        }
+
+        $cargoIds = [];
+        foreach ($titleBindings as $titleKey => $binding) {
+            $cargoIds[$titleKey] = $this->findCargoCandidate(
+                $sourceId,
+                (int) ($source['es_simulada'] ?? -1),
+                $binding['title'],
+                $binding['language']
+            );
+        }
+        foreach ($links as $claim) {
+            $titleKey = self::cargoTitleKey($claim->valor, $claim->idioma);
+            if (($cargoIds[$titleKey]['es_vacante'] ?? false) === true) {
+                throw new RuntimeException(
+                    'El vínculo de «' . $claim->sujeto . '» apunta a un cargo marcado como vacante.'
+                );
+            }
+        }
+
+        $personIds = [];
+        foreach ($accepted as $item) {
+            $claim = $item['afirmacion'];
+            if ($claim->sujeto_tipo !== 'persona') {
+                continue;
+            }
+            $personKey = self::normalizeSubject($claim->sujeto);
+            if (array_key_exists($personKey, $personIds)) {
+                continue;
+            }
+            $personIds[$personKey] = $this->findPersonCandidate(
+                $sourceId,
+                (int) ($source['es_simulada'] ?? -1),
+                $claim->sujeto
+            );
+        }
+
+        foreach ($links as $claim) {
+            $titleKey = self::cargoTitleKey($claim->valor, $claim->idioma);
+            $personId = $personIds[self::normalizeSubject($claim->sujeto)];
+            $cargo = $cargoIds[$titleKey];
+            if ($personId !== null && $cargo !== null) {
+                $this->assertExistingLinkIsUnambiguous(
+                    (int) $personId,
+                    $organizationId,
+                    (int) $cargo['cargo_id'],
+                    $sourceId
+                );
+            }
+        }
+
+        foreach ($accepted as $index => &$item) {
+            $claim = $item['afirmacion'];
+            if ($claim->sujeto_tipo === 'cargo') {
+                $subjectKey = self::normalizeSubject($claim->sujeto);
+                $payload = $cargoPayloads[$subjectKey] ?? null;
+                if (!is_array($payload)) {
+                    throw new RuntimeException(
+                        'No se pudo validar el cargo «' . $claim->sujeto . '» antes de persistir.'
+                    );
+                }
+                $titleKey = self::cargoTitleKey(
+                    $payload['titulo_original'],
+                    $payload['idioma_titulo']
+                );
+                if (!array_key_exists($titleKey, $cargoIds)) {
+                    throw new RuntimeException(
+                        'El cargo «' . $claim->sujeto . '» no tiene una resolución prevalidada.'
+                    );
+                }
+                if ($cargoIds[$titleKey] !== null) {
+                    if ($cargoIds[$titleKey]['es_vacante'] !== $payload['es_vacante']) {
+                        throw new RuntimeException(
+                            'El estado de vacante del cargo existente contradice las afirmaciones del lote.'
+                        );
+                    }
+                    $item['prevalidated_cargo_id'] = $cargoIds[$titleKey]['cargo_id'];
+                } else {
+                    $item['pending_cargo_title_key'] = $titleKey;
+                }
+            } elseif ($claim->atributo === 'vinculo' && $claim->sujeto_tipo === 'persona') {
+                $titleKey = self::cargoTitleKey($claim->valor, $claim->idioma);
+                if (!array_key_exists($titleKey, $cargoIds)) {
+                    throw new RuntimeException(
+                        'El vínculo de «' . $claim->sujeto . '» no tiene un cargo prevalidado.'
+                    );
+                }
+                if ($cargoIds[$titleKey] !== null) {
+                    $item['prevalidated_cargo_id'] = $cargoIds[$titleKey]['cargo_id'];
+                } else {
+                    $item['pending_cargo_title_key'] = $titleKey;
+                }
+                $item['prevalidated_person_id'] = $personIds[
+                    self::normalizeSubject($claim->sujeto)
+                ];
+            } elseif ($claim->sujeto_tipo === 'persona') {
+                $item['prevalidated_person_id'] = $personIds[
+                    self::normalizeSubject($claim->sujeto)
+                ];
+            }
+        }
+        unset($item);
+
+        return [
+            'aceptadas' => $accepted,
+            'cargo_payloads' => $cargoPayloads,
+            'title_bindings' => $titleBindings,
+        ];
+    }
+
+    public function persistAcceptedBatch(
+        array $accepted,
+        array $source,
+        string $sourceText,
+        array $instructions,
+        int $organizationId,
+        ?int $expedientId,
+        ExtractionVerifier $verifier,
+        ?callable $existsInDatabase = null
+    ): array {
+        $sourceIsSimulated = (int) ($source['es_simulada'] ?? -1);
+        if (!in_array($sourceIsSimulated, [0, 1], true)
+            || ($sourceIsSimulated === 1 && ($organizationId !== 2 || $expedientId !== null))
+            || ($sourceIsSimulated === 0 && ($organizationId !== 1 || $expedientId === null))
+        ) {
+            throw new RuntimeException(
+                'El lote no coincide con la separación entre la organización real y la demostrativa.'
+            );
+        }
+
+        $prepared = $this->prepareAcceptedBatch(
+            $accepted,
+            $source,
+            $organizationId,
+            $sourceText,
+            $instructions,
+            $verifier,
+            $existsInDatabase
+        );
+        $accepted = $prepared['aceptadas'];
+        $cargoPayloads = $prepared['cargo_payloads'];
+        if ($accepted === []) {
+            return [
+                'aceptadas' => [],
+                'summary' => [
+                    'insertadas' => 0,
+                    'reprocesadas' => 0,
+                    'descartes_procedimiento' => 0,
+                ],
+            ];
+        }
+
+        if ($this->connection->inTransaction() || !$this->connection->beginTransaction()) {
+            throw new RuntimeException('No se pudo iniciar una transacción exclusiva para el lote de extracción.');
+        }
+
+        $summary = [
+            'insertadas' => 0,
+            'reprocesadas' => 0,
+            'descartes_procedimiento' => 0,
+        ];
+        $cargoIdsByTitle = [];
+        try {
+            $this->connection->exec('SET @preverix_extraction_batch_transaction = 1');
+            foreach (self::persistenceOrder($accepted) as $index) {
+                $item = $accepted[$index];
+                if (isset($item['pending_cargo_title_key'])
+                    && $item['afirmacion']->sujeto_tipo === 'persona'
+                    && $item['afirmacion']->atributo === 'vinculo'
+                ) {
+                    $titleKey = $item['pending_cargo_title_key'];
+                    if (!isset($cargoIdsByTitle[$titleKey])) {
+                        throw new RuntimeException(
+                            'No se materializó dentro del lote el cargo requerido por el vínculo «'
+                            . $item['afirmacion']->valor . '».'
+                        );
+                    }
+                    $item['prevalidated_cargo_id'] = $cargoIdsByTitle[$titleKey];
+                }
+
+                $saved = $this->saveAccepted(
+                    $item,
+                    $source,
+                    $sourceText,
+                    $instructions,
+                    $organizationId,
+                    $expedientId,
+                    $cargoPayloads
+                );
+                if ($saved['status'] === 'discarded') {
+                    $summary['descartes_procedimiento']++;
+                    throw new RuntimeException(
+                        'El procedimiento rechazó una afirmación previamente aceptada ('
+                        . $saved['codigo_vr'] . '); se revirtió todo el lote.'
+                    );
+                }
+                if ($saved['status'] === 'inserted') {
+                    $summary['insertadas']++;
+                    $accepted[$index]['persist_status'] = 'inserted';
+                } else {
+                    $summary['reprocesadas']++;
+                    $accepted[$index]['persist_status'] = 'duplicate';
+                }
+
+                if ($item['afirmacion']->sujeto_tipo === 'cargo'
+                    && isset($item['pending_cargo_title_key'])
+                    && !isset($cargoIdsByTitle[$item['pending_cargo_title_key']])
+                ) {
+                    $cargoId = $this->findCargoIdForSavedAssertion(
+                        $saved['assertion_id'] ?? null,
+                        (int) $source['fuente_id'],
+                        $item['afirmacion']
+                    );
+                    $cargoIdsByTitle[$item['pending_cargo_title_key']] = $cargoId;
+                }
+            }
+
+            $this->connection->exec('SET @preverix_extraction_batch_transaction = 0');
+            if (!$this->connection->commit()) {
+                throw new RuntimeException('MariaDB no confirmó la transacción completa del lote.');
+            }
+        } catch (Throwable $exception) {
+            try {
+                $this->connection->exec('SET @preverix_extraction_batch_transaction = 0');
+            } catch (Throwable $resetException) {
+                if ($this->connection->inTransaction()) {
+                    if (!$this->connection->rollBack()) {
+                        throw new RuntimeException(
+                            'Falló el lote y MariaDB no confirmó el rollback de la transacción.',
+                            0,
+                            $exception
+                        );
+                    }
+                }
+                throw new RuntimeException(
+                    'Falló el lote y no se pudo restablecer el control transaccional de la conexión.',
+                    0,
+                    $exception
+                );
+            }
+            if ($this->connection->inTransaction()) {
+                if (!$this->connection->rollBack()) {
+                    throw new RuntimeException(
+                        'Falló el lote y MariaDB no confirmó el rollback de la transacción.',
+                        0,
+                        $exception
+                    );
+                }
+            }
+            throw $exception;
+        }
+
+        return [
+            'aceptadas' => array_values($accepted),
+            'summary' => $summary,
+        ];
+    }
+
     /** Construye los datos de entidad solo a partir de evidencia aceptada y literal. */
     public static function buildEntityPayloads(
         array $accepted,
@@ -180,6 +615,19 @@ final class ExtractionPersistence
                     'No se puede persistir el cargo sin un título original único y explícito en la fuente.'
                 );
             }
+            if (ExtractionVerifier::stripContextualTitleSuffix($titles[0]->valor) !== null) {
+                throw new RuntimeException(
+                    'El título «' . $titles[0]->valor
+                    . '» arrastra una cláusula contextual y no puede registrarse como título original del cargo.'
+                );
+            }
+            if (self::normalizeSubject($group['sujeto'])
+                !== self::normalizeSubject($titles[0]->valor)
+            ) {
+                throw new RuntimeException(
+                    'El sujeto del cargo no coincide de forma inequívoca con su título original.'
+                );
+            }
 
             $cargoPayloads[$key] = [
                 'titulo_original' => $titles[0]->valor,
@@ -223,21 +671,49 @@ final class ExtractionPersistence
         }
 
         $subjectKey = self::normalizeSubject($claim->sujeto);
-        $newCargo = $claim->sujeto_tipo === 'cargo'
+        $prevalidatedCargoId = null;
+        if (array_key_exists('prevalidated_cargo_id', $item)) {
+            $prevalidatedCargoId = filter_var(
+                $item['prevalidated_cargo_id'],
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+            if ($prevalidatedCargoId === false) {
+                throw new RuntimeException('La resolución prevalidada del cargo no es válida.');
+            }
+        }
+        $prevalidatedPersonId = null;
+        if (array_key_exists('prevalidated_person_id', $item)
+            && $item['prevalidated_person_id'] !== null
+        ) {
+            $prevalidatedPersonId = filter_var(
+                $item['prevalidated_person_id'],
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+            if ($prevalidatedPersonId === false) {
+                throw new RuntimeException('La resolución prevalidada de la persona no es válida.');
+            }
+        }
+
+        $newCargo = $claim->sujeto_tipo === 'cargo' && $prevalidatedCargoId === null
             ? ($cargoPayloads[$subjectKey] ?? null)
             : null;
-        if ($claim->sujeto_tipo === 'cargo' && !is_array($newCargo)) {
+        if ($claim->sujeto_tipo === 'cargo'
+            && $prevalidatedCargoId === null
+            && !is_array($newCargo)
+        ) {
             throw new RuntimeException('Faltan datos verificables para crear el cargo de la afirmación.');
         }
 
-        $newPerson = $claim->sujeto_tipo === 'persona'
+        $newPerson = $claim->sujeto_tipo === 'persona' && $prevalidatedPersonId === null
             ? ['nombre' => $claim->sujeto]
             : null;
         $isVacancy = $claim->sujeto_tipo === 'cargo'
-            && (bool) $newCargo['es_vacante'];
+            && (bool) ($cargoPayloads[$subjectKey]['es_vacante'] ?? false);
         $isPersonLink = $claim->atributo === 'vinculo'
             && $claim->sujeto_tipo === 'persona';
-        $linkedCargoId = null;
+        $linkedCargoId = $claim->sujeto_tipo === 'cargo' ? $prevalidatedCargoId : null;
         if ($claim->atributo === 'vinculo' && !$isPersonLink) {
             throw new RuntimeException('Solo una afirmación explícita de persona puede crear un vínculo.');
         }
@@ -245,7 +721,8 @@ final class ExtractionPersistence
             if (($item['crea_vinculo'] ?? false) !== true || $claim->es_vacante) {
                 throw new RuntimeException('El vínculo no fue aceptado como relación explícita verificable.');
             }
-            $linkedCargoId = $this->findCargoForVerifiedLink($claim, $source, $sourceText);
+            $linkedCargoId = $prevalidatedCargoId
+                ?? $this->findCargoForVerifiedLink($claim, $source, $sourceText);
         } elseif (($item['crea_vinculo'] ?? false) === true) {
             throw new RuntimeException('La afirmación no autoriza la creación de un vínculo.');
         }
@@ -267,7 +744,7 @@ final class ExtractionPersistence
             $claim->es_inferencia ? 1 : 0,
             $isVacancy ? 1 : 0,
             $linkedCargoId,
-            null,
+            $prevalidatedPersonId,
             $newCargo === null
                 ? null
                 : json_encode([
@@ -351,6 +828,295 @@ final class ExtractionPersistence
         return ['status' => 'duplicate', 'assertion_id' => (int) $output['assertion_id']];
     }
 
+    private function findCargoCandidate(
+        int $sourceId,
+        int $sourceIsSimulated,
+        string $title,
+        string $language
+    ): ?array {
+        if (!in_array($sourceIsSimulated, [0, 1], true)) {
+            throw new RuntimeException('La naturaleza de la fuente no es válida para resolver un cargo.');
+        }
+
+        if ($sourceIsSimulated === 1) {
+            $statement = $this->connection->prepare(
+                'SELECT cargo_id, identificador_visible, titulo_original,
+                        idioma_titulo, fuente_id, es_simulado, es_vacante
+                   FROM cargos
+                  WHERE identificador_visible = CONCAT(
+                        \'DEMO-C-\',
+                        LEFT(SHA2(CONCAT(
+                            :fuente_id, CHAR(31),
+                            REGEXP_REPLACE(LOWER(TRIM(:titulo_original)), \'[[:space:]]+\', \' \')
+                        ), 256), 24)
+                  )'
+            );
+            $parameters = [
+                ':fuente_id' => $sourceId,
+                ':titulo_original' => $title,
+            ];
+        } else {
+            $statement = $this->connection->prepare(
+                'SELECT cargo_id, identificador_visible, titulo_original,
+                        idioma_titulo, fuente_id, es_simulado, es_vacante
+                   FROM cargos
+                  WHERE fuente_id = :fuente_id
+                    AND es_simulado = 0
+                    AND titulo_original = :titulo_original
+                    AND idioma_titulo = :idioma_titulo'
+            );
+            $parameters = [
+                ':fuente_id' => $sourceId,
+                ':titulo_original' => $title,
+                ':idioma_titulo' => $language,
+            ];
+        }
+        try {
+            $statement->execute($parameters);
+            $candidates = array_values(array_filter(
+                $statement->fetchAll(PDO::FETCH_ASSOC),
+                static fn (array $candidate): bool =>
+                    $sourceIsSimulated === 1
+                    || (
+                        (int) ($candidate['fuente_id'] ?? 0) === $sourceId
+                        && (int) ($candidate['es_simulado'] ?? -1) === 0
+                        && ($candidate['titulo_original'] ?? null) === $title
+                        && ($candidate['idioma_titulo'] ?? null) === $language
+                    )
+            ));
+        } finally {
+            $statement->closeCursor();
+        }
+
+        if (count($candidates) > 1) {
+            throw new RuntimeException(
+                'El título «' . $title . '» coincide con varios cargos de la misma fuente.'
+            );
+        }
+        if ($candidates === []) {
+            return null;
+        }
+
+        $candidate = $candidates[0];
+        if ((int) ($candidate['fuente_id'] ?? 0) !== $sourceId
+            || (int) ($candidate['es_simulado'] ?? -1) !== $sourceIsSimulated
+            || ($candidate['titulo_original'] ?? null) !== $title
+            || ($candidate['idioma_titulo'] ?? null) !== $language
+        ) {
+            throw new RuntimeException(
+                'El cargo existente «' . $title
+                . '» no coincide en título original e idioma con la resolución del vínculo.'
+            );
+        }
+        $cargoId = filter_var(
+            $candidate['cargo_id'] ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($cargoId === false) {
+            throw new RuntimeException('El cargo candidato no tiene un identificador válido.');
+        }
+
+        return [
+            'cargo_id' => $cargoId,
+            'es_vacante' => (int) ($candidate['es_vacante'] ?? 1) === 1,
+        ];
+    }
+
+    private function findPersonCandidate(
+        int $sourceId,
+        int $sourceIsSimulated,
+        string $name
+    ): ?int {
+        if (!in_array($sourceIsSimulated, [0, 1], true)) {
+            throw new RuntimeException('La naturaleza de la fuente no es válida para resolver una persona.');
+        }
+
+        if ($sourceIsSimulated === 1) {
+            $statement = $this->connection->prepare(
+                'SELECT persona_id, identificador_visible, nombre, fuente_id, es_simulada
+                   FROM personas
+                  WHERE identificador_visible = CONCAT(
+                        \'DEMO-P-\',
+                        LEFT(SHA2(CONCAT(
+                            :fuente_id, CHAR(31),
+                            REGEXP_REPLACE(LOWER(TRIM(:nombre)), \'[[:space:]]+\', \' \')
+                        ), 256), 24)
+                  )'
+            );
+            $parameters = [
+                ':fuente_id' => $sourceId,
+                ':nombre' => $name,
+            ];
+        } else {
+            $statement = $this->connection->prepare(
+                "SELECT persona_id, identificador_visible, nombre, fuente_id, es_simulada
+                   FROM personas
+                  WHERE fuente_id = :fuente_id
+                    AND es_simulada = 0
+                    AND REGEXP_REPLACE(LOWER(TRIM(nombre)), '[[:space:]]+', ' ')
+                        = REGEXP_REPLACE(LOWER(TRIM(:nombre_propuesto)), '[[:space:]]+', ' ')"
+            );
+            $parameters = [
+                ':fuente_id' => $sourceId,
+                ':nombre_propuesto' => $name,
+            ];
+        }
+        try {
+            $statement->execute($parameters);
+            $candidates = array_values(array_filter(
+                $statement->fetchAll(PDO::FETCH_ASSOC),
+                static fn (array $candidate): bool =>
+                    $sourceIsSimulated === 1
+                    || (
+                        (int) ($candidate['fuente_id'] ?? 0) === $sourceId
+                        && (int) ($candidate['es_simulada'] ?? -1) === 0
+                    )
+            ));
+        } finally {
+            $statement->closeCursor();
+        }
+
+        if (count($candidates) > 1) {
+            throw new RuntimeException(
+                'La persona «' . $name . '» coincide con varios registros de la misma fuente.'
+            );
+        }
+        if ($candidates === []) {
+            return null;
+        }
+
+        $candidate = $candidates[0];
+        if ((int) ($candidate['fuente_id'] ?? 0) !== $sourceId
+            || (int) ($candidate['es_simulada'] ?? -1) !== $sourceIsSimulated
+        ) {
+            throw new RuntimeException(
+                'La persona «' . $name . '» y su fuente tienen distinta naturaleza real o demostrativa.'
+            );
+        }
+        $personId = filter_var(
+            $candidate['persona_id'] ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($personId === false) {
+            throw new RuntimeException('La persona candidata no tiene un identificador válido.');
+        }
+
+        return $personId;
+    }
+
+    private function assertExistingLinkIsUnambiguous(
+        int $personId,
+        int $organizationId,
+        int $cargoId,
+        int $sourceId
+    ): void {
+        $statement = $this->connection->prepare(
+            'SELECT vinculo_id, persona_id, organizacion_id, cargo_id, fuente_id
+               FROM vinculos
+              WHERE persona_id = :persona_id
+                AND organizacion_id = :organizacion_id
+                AND cargo_id = :cargo_id
+                AND fuente_id = :fuente_id'
+        );
+        try {
+            $statement->execute([
+                ':persona_id' => $personId,
+                ':organizacion_id' => $organizationId,
+                ':cargo_id' => $cargoId,
+                ':fuente_id' => $sourceId,
+            ]);
+            $links = array_values(array_filter(
+                $statement->fetchAll(PDO::FETCH_ASSOC),
+                static fn (array $link): bool =>
+                    (int) ($link['persona_id'] ?? 0) === $personId
+                    && (int) ($link['organizacion_id'] ?? 0) === $organizationId
+                    && (int) ($link['cargo_id'] ?? 0) === $cargoId
+                    && (int) ($link['fuente_id'] ?? 0) === $sourceId
+            ));
+        } finally {
+            $statement->closeCursor();
+        }
+
+        if (count($links) > 1) {
+            throw new RuntimeException(
+                'La persona y el cargo ya tienen varios vínculos equivalentes en la misma fuente.'
+            );
+        }
+    }
+
+    private function findCargoIdForSavedAssertion(
+        mixed $assertionId,
+        int $sourceId,
+        stdClass $claim
+    ): int {
+        if ($assertionId !== null) {
+            $id = filter_var(
+                $assertionId,
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+            if ($id === false) {
+                throw new RuntimeException('La afirmación del cargo no devolvió un identificador válido.');
+            }
+            $statement = $this->connection->prepare(
+                'SELECT cargo_id
+                   FROM afirmaciones
+                  WHERE afirmacion_id = :afirmacion_id
+                    AND fuente_id = :fuente_id'
+            );
+            $statement->execute([
+                ':afirmacion_id' => $id,
+                ':fuente_id' => $sourceId,
+            ]);
+            $cargoId = $statement->fetchColumn();
+            $statement->closeCursor();
+        } else {
+            $statement = $this->connection->prepare(
+                'SELECT afirmacion.cargo_id
+                   FROM afirmacion_extraccion AS extraccion
+                   INNER JOIN afirmaciones AS afirmacion
+                       ON afirmacion.afirmacion_id = extraccion.afirmacion_id
+                  WHERE extraccion.fuente_id = :fuente_id
+                    AND afirmacion.fuente_id = :fuente_principal
+                    AND afirmacion.sujeto_tipo = :sujeto_tipo
+                    AND afirmacion.sujeto = :sujeto
+                    AND afirmacion.atributo = :atributo
+                    AND afirmacion.valor = :valor'
+            );
+            $statement->execute([
+                ':fuente_id' => $sourceId,
+                ':fuente_principal' => $sourceId,
+                ':sujeto_tipo' => $claim->sujeto_tipo,
+                ':sujeto' => $claim->sujeto,
+                ':atributo' => $claim->atributo,
+                ':valor' => $claim->valor,
+            ]);
+            $cargoIds = $statement->fetchAll(PDO::FETCH_COLUMN);
+            $statement->closeCursor();
+            if (count($cargoIds) !== 1) {
+                throw new RuntimeException(
+                    'No se pudo resolver de forma única el cargo creado por la afirmación guardada.'
+                );
+            }
+            $cargoId = $cargoIds[0];
+        }
+
+        $validatedCargoId = filter_var(
+            $cargoId,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($validatedCargoId === false) {
+            throw new RuntimeException(
+                'La afirmación del cargo no quedó asociada a un cargo persistido de la misma fuente.'
+            );
+        }
+
+        return $validatedCargoId;
+    }
+
     private function findCargoForVerifiedLink(stdClass $claim, array $source, string $sourceText): int
     {
         $sourceId = filter_var(
@@ -418,6 +1184,11 @@ final class ExtractionPersistence
         }
 
         return $cargoId;
+    }
+
+    private static function cargoTitleKey(string $title, string $language): string
+    {
+        return $language . "\0" . self::normalizeSubject($title);
     }
 
     public function saveDiscard(array $discard): void
