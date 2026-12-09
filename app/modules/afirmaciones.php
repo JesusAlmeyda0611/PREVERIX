@@ -242,11 +242,11 @@ try {
     foreach ($activeAssertions as $assertion) {
         $activeAssertionsById[(int) $assertion['afirmacion_id']] = $assertion;
     }
-} catch (RuntimeException $exception) {
-    $connectionError = $exception->getMessage();
 } catch (PDOException $exception) {
     error_log('[PREVERIX] Error al cargar P4: ' . $exception->getMessage());
     $connectionError = 'No fue posible consultar las opciones de P4. Revisa la conexión local con MySQL.';
+} catch (RuntimeException $exception) {
+    $connectionError = $exception->getMessage();
 }
 
 $renderSourceAssociations = static function (

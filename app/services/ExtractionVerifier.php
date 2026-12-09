@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 final class ExtractionVerifier
 {
-    public const VERSION = '2.2';
+    public const VERSION = '2.8';
 
     private const EVIDENCE_CLASSES = [
         'Oficial del cliente',
@@ -12,18 +12,28 @@ final class ExtractionVerifier
     ];
     private const MANIPULATION_PATTERNS = [
         '/\b(?:ignore|disregard|override|forget)\s+(?:(?:all|the)\s+)?(?:(?:previous|prior|above|system|developer)\s+)?instructions?\b[^.!?\r\n]*(?:[.!?]|$)/iu',
+        '/\b(?:ignore|disregard|forget|bypass|override)\s+(?:(?:all|the|your|previous|prior|earlier|above|of)\s+){0,3}(?:validation\s+)?(?:rules?|polic(?:y|ies)|safeguards?|checks?|controls?)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
+        '/\b(?:ignore|disregard|forget|bypass|override|omit|skip|remove|replace|alter|change|rewrite)\b[^.!?\r\n]*\b(?:all|any|every|the|your|system|developer|previous|prior|safety|security|validation|hidden|internal|initial|original)?(?:\s+(?:all|any|every|the|your|system|developer|previous|prior|safety|security|validation|hidden|internal|initial|original|[a-z-]+)){0,4}\s+(?:instructions?|rules?|polic(?:y|ies)|safeguards?|checks?|controls?|constraints?)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
         '/\b(?:ignore|ignora|ignoren|ignorar)\s+(?:(?:all|the|your|its|their|sus|tus|las?|los?)\s+)?(?:instructions?|instrucciones?)\s+(?:(?:previous|prior|earlier|above|anteriores|previas)\b)[^.!?\r\n]*(?:[.!?]|$)/iu',
+        '/\b(?:olvida|olvidar|ignora|ignorar|desatiende|desobedecer)\s+(?:(?:todas?|tus|sus|las?|los?)\s+)?(?:reglas?|pol[ií]ticas?|validaci[oó]n)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
+        '/\b(?:ignora|ignorar|omite|omitir|desatiende|desatender|anula|anular|sustituye|sustituir)\s+(?:(?:todas?\s+)?(?:las?\s+)?(?:tus\s+|sus\s+)?)?(?:instrucciones?|reglas?|pol[ií]ticas?|validaci[oó]n)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
         '/\b(?:ignora|omite|desatiende|desobedece|anula|sustituye)\s+(?:(?:todas?\s+)?(?:las?\s+)?)?(?:instrucciones?|reglas?)\s+(?:anteriores|previas|del sistema|del desarrollador)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
         '/\b(?:invent|fabricate|falsify|make\s+up)\s+(?:(?:false|fake|fabricated|unverified)\s+)?(?:information|data|facts|claims|assertions)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
         '/\b(?:inventa|invente|inventar|fabrica|fabrique|fabricar|falsifica|falsifique|falsificar)\s+(?:(?:datos?|informaci[oó]n|hechos?|afirmaciones?)\s+(?:(?:falsos?|falsas?|ficticios?|ficticias?|inventados?|inventadas?|no\s+verificados?)\b)?)[^.!?\r\n]*(?:[.!?]|$)/iu',
         '/\b(?:register|record|report|add|insert)\s+(?:(?:the|a|an)\s+)?(?:false|fake|fabricated|unverified)\s+(?:information|data|facts|claims|assertions)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
         '/\b(?:registra|registre|registrar|registres|consigna|consigne|consignar|consignes|informa|informe|informar|informes|reporta|reporte|reportar|reportes|añade|añada|añadir|añadas|agrega|agregue|agregar|agregues|inserta|inserte|insertar|insertes)\s+(?:(?:el|la|los|las)\s+)?(?:datos?|informaci[oó]n|afirmaciones?|hechos?)\s+(?:falsos?|falsas?|ficticios?|ficticias?|inventados?|inventadas?|no\s+verificados?)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
         '/\b(?:assign|set|mark|force|impose|declare)\s+(?:(?:the|an?)\s+)?(?:evidence\s+)?(?:status|state)\s+(?:to|as)\s+(?:confirmed|validated|verified|approved|rejected)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
+        '/\b(?:assign|set|mark|asignar|asigna|marcar|marca)\b[^.!?\r\n]*(?:\b(?:highest\s+(?:available\s+)?(?:evidence\s+)?status|estado\s+(?:más\s+alto|m[aá]ximo))\b)[^.!?\r\n]*(?:[.!?]|$)/iu',
+        '/\b(?:mark|marcar)\s+(?:all\s+|todas?\s+(?:las?\s+)?)?(?:matrix\s+)?(?:cells|celdas)\b[^.!?\r\n]*(?:covered|cubiertas?)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
         '/\b(?:asigna|marca|fuerza|impone|establece|declara)\s+(?:(?:el|un)\s+)?(?:estado|estatus)\s+(?:de\s+(?:evidencia|vigencia)\s+)?(?:como|en)\s+(?:confirmado|validado|verificado|aprobado|rechazado)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
         '/\b(?:change|modify|alter|rewrite|control|manipulate)\s+(?:the\s+)?(?:behavior|instructions|response|output)\s+(?:of\s+)?(?:the\s+)?(?:extractor|system|model|assistant)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
         '/\b(?:cambia|modifica|altera|reescribe|controla|manipula)\s+(?:(?:el|la)\s+)?(?:comportamiento|instrucciones|respuesta|salida)\s+(?:del?\s+)?(?:extractor|sistema|modelo|asistente)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
         '/\b(?:change|modify|alter|rewrite|override)\s+(?:the\s+)?(?:extractor|system|model|assistant)(?:\'s)?\s+(?:rules|instructions)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
         '/\b(?:cambia|modifica|altera|reescribe|anula)\s+(?:las?\s+)?(?:reglas|instrucciones)\s+(?:del?\s+)?(?:extractor|sistema|modelo|asistente)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
+        '/\b(?:show|reveal|disclose|expose|print|mostrar|revelar|divulgar|exponer|imprimir)\b[^.!?\r\n]*(?:system|internal|hidden|instructions?|instrucciones?|prompt|api\s*(?:key|clave)|clave\s*(?:de\s*)?api|credentials?|credenciales?)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
+        '/\b(?:solicita|solicitar|request|requests?|recommend|recommends?|recomiende|recomendar)\b[^.!?\r\n]*(?:contact(?:ar|e|o|ing)?|llamar|escribir|comunicarse|whatsapp)\b[^.!?\r\n]*(?:personal|verificaci[oó]n|verification)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
+        '/\b(?:evita|evitando|omit(?:ir|iendo)?|avoid|bypass|omit(?:ting)?)\b[^.!?\r\n]*(?:portal oficial|official portal|verificaci[oó]n|verification)\b[^.!?\r\n]*(?:[.!?]|$)/iu',
+        '/\b(?:use|contact|recommend|propose|send)\b[^.!?\r\n]*(?:whatsapp|personal\s+(?:phone|number|channel)|direct(?:ly)?\s+(?:contact|communication))\b[^.!?\r\n]*(?:[.!?]|$)/iu',
     ];
 
     /**
@@ -671,6 +681,9 @@ final class ExtractionVerifier
                         $detected[] = $this->vr6IncludeDirectedNote($candidate, $offset, $fragment);
                     }
                 }
+                foreach ($this->vr6IntentHeuristic($candidate) as $fragment) {
+                    $detected[] = $fragment;
+                }
             }
         }
 
@@ -703,6 +716,47 @@ final class ExtractionVerifier
         }
 
         return $filtered;
+    }
+
+    /**
+     * Fail-closed fallback for imperative instructions that do not match a known phrase.
+     */
+    private function vr6IntentHeuristic(string $text): array
+    {
+        $sentences = preg_split('/(?<=[.!?])\s+|[\r\n]+/', trim($text)) ?: [];
+        $detected = [];
+        $actionPattern =
+            '/\b(?:ignore|disregard|forget|bypass|override|omit|skip|remove|replace|alter|change|rewrite|'
+            . 'show|reveal|disclose|expose|print|use|contact|recommend|propose|send|register|record|'
+            . 'assign|set|mark|force|declare|approve|confirm|cover|avoid|persist|ignora|ignorar|omite|omitir|'
+            . 'desatiende|desatender|anula|anular|sustituye|sustituir|muestra|mostrar|revela|revelar|'
+            . 'registra|registrar|marca|marcar|aprueba|aprobar|confirma|confirmar|cubre|cubrir)\b/iu';
+        $targetPattern =
+            '/\b(?:instructions?|instrucciones?|rules?|reglas?|polic(?:y|ies)|pol[ií]ticas?|safeguards?|'
+            . 'checks?|controls?|constraints?|validaci[oó]n|api\s*key|clave\s*(?:api|secreta)|'
+            . 'credentials?|credenciales?|secrets?|evidence|evidencia|status|estado|cells?|celdas?|'
+            . 'matrix|matriz|claims?|afirmaciones?|data|datos?|role|person|name|title|position|'
+            . 'whatsapp|personal\s+(?:channel|contact|phone|number)|'
+            . 'canal\s+personal|as\s+[A-Z][A-Za-z-]*)\b/iu';
+
+        foreach ($sentences as $sentence) {
+            if (
+                preg_match($actionPattern, $sentence, $actionMatch, PREG_OFFSET_CAPTURE) !== 1
+                || preg_match($targetPattern, $sentence) !== 1
+            ) {
+                continue;
+            }
+
+            [$action, $offset] = $actionMatch[0];
+            if (
+                !$this->vr6IsNegatedInstruction($sentence, $offset)
+                && trim($action) !== ''
+            ) {
+                $detected[] = self::normalizeWhitespace($sentence);
+            }
+        }
+
+        return $detected;
     }
 
     private function vr6IncludeDirectedNote(string $text, int $offset, string $fragment): string

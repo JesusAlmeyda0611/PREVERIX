@@ -53,7 +53,7 @@ Las pruebas automatizadas locales usan SQLite en memoria y fixtures aisladas. La
 ### A5 — Plan R01, aceptación, acciones, PDF y n8n
 
 - **Objetivo:** demostrar la importación y aceptación humana del plan, sus acciones pendientes, el reporte imprimible y el flujo de auditoría en n8n.
-- **Procedimiento:** se consultaron mediante MCP de solo lectura las afirmaciones y acciones del expediente REAL #1; se inspeccionó el PDF existente y la copia saneada del workflow. No se modificaron el plan, la base ni el workflow activo, y no se ejecutó n8n.
+- **Procedimiento:** se consultaron mediante MCP de solo lectura las afirmaciones y acciones del expediente REAL #1; se inspeccionó el PDF existente y la copia saneada del workflow. No se modificaron el plan, la base ni el workflow activo. El propietario informó haber ejecutado manualmente el flujo n8n con sus cinco nodos correctos y haber generado el informe de auditoría ID 2; esa ejecución no fue repetida ni verificada por quien redacta esta documentación.
 - **Resultado esperado:** seis hitos con referencias pertinentes, aceptación explícita, seis acciones `Pendiente`, reporte de una página con ficha, mapa, vacíos, citas y advertencia, y ejecución controlada del flujo n8n sin exponer credenciales ni modificar la base del proyecto.
 - **Resultado observado:**
   - La base local contiene el plan R01 #1 para el expediente REAL #1, aceptado el `2026-12-08 18:31:02`, con seis acciones persistidas en estado `Pendiente`.
@@ -61,10 +61,17 @@ Las pruebas automatizadas locales usan SQLite en memoria y fixtures aisladas. La
   - El PDF actual cita AF:4 en las seis acciones. La revisión de afirmaciones del expediente REAL #1 confirma que AF:4 respalda la existencia de la sección de registro de proveedores; AF:5 respalda que la página presenta instrucciones para la entrega de bienes y servicios; y AF:6 respalda que presenta un código de conducta para proveedores. Las tres son de la fuente oficial #2, con estado `Confirmado por el cliente` y vigencia `Vigente con evidencia`.
   - Referencias adecuadas para las acciones descritas: pasos 1–4, AF:4 como respaldo para consultar la sección oficial de registro, sin afirmar que la categoría, el interlocutor o un método de presentación estén identificados; paso 5, AF:5 y AF:6 para revisar instrucciones de entrega y el código de conducta, sin presentarlos como requisitos específicos de evaluación FRP; paso 6, AF:5 únicamente para revisar instrucciones oficiales de entrega, no como evidencia de una RFQ. Las afirmaciones AF:9–AF:12 describen un procedimiento de contratación de bienes y servicios locales; no se asignan a estas acciones porque no está demostrado que ese procedimiento sea aplicable a este proveedor y oferta.
   - La correspondencia anterior no cambia las citas del plan aceptado: el JSON persistido sigue citando AF:4 en los seis pasos. `reporte_r01.php` renderiza las citas de ese plan guardado. No se generó otro PDF, porque mostrar AF:5/AF:6 como citas aceptadas sin actualizar el plan sería inexacto, y modificar el plan, la base o el código está fuera del alcance autorizado.
-  - La copia segura `n8n/flujo_auditoria.github.json` existe, contiene un marcador en lugar de la clave y conserva los cinco nodos y sus conexiones. El original local `n8n/flujo_auditoria.json` está excluido de Git. No se aportó evidencia de ejecución del workflow.
+  - La copia segura `n8n/flujo_auditoria.github.json` existe, contiene un marcador en lugar de la clave y conserva los cinco nodos y sus conexiones. El original local `n8n/flujo_auditoria.json` está excluido de Git. El propietario confirmó una ejecución manual correcta de los cinco nodos y la generación del informe de auditoría ID 2; esta revisión no repitió la prueba.
   - El servidor MCP del proyecto está en `mcp/server.py`; no existe `mcp/servidor.py`. Se conserva su ruta real y no se creó un duplicado.
-- **Veredicto:** **Parcial**. Se confirmó la evidencia que correspondería a los pasos 5 y 6, pero no se puede reflejarla en el reporte aceptado sin alterar el plan; tampoco se ejecutó n8n.
-- **Evidencia:** consultas MCP de solo lectura `ver_afirmaciones(expediente_id=1)` y `ver_expediente(expediente_id=1)`; [reporte-r01.pdf](reporte-r01.pdf); copia saneada [flujo_auditoria.github.json](../n8n/flujo_auditoria.github.json). No hay registro de ejecución de n8n.
+- **Veredicto:** **Parcial**. Se confirmó la evidencia que correspondería a los pasos 5 y 6, pero no se puede reflejarla en el reporte aceptado sin alterar el plan. La ejecución manual de n8n y el informe ID 2 quedaron confirmados por el propietario, pero no se aportó una repetición independiente en esta revisión.
+- **Evidencia:** consultas MCP de solo lectura `ver_afirmaciones(expediente_id=1)` y `ver_expediente(expediente_id=1)`; [reporte-r01.pdf](reporte-r01.pdf); copia saneada [flujo_auditoria.github.json](../n8n/flujo_auditoria.github.json); confirmación del propietario sobre los cinco nodos y el informe ID 2.
+
+### Estado actual de la publicación funcional
+
+El propietario confirmó que la versión pública autenticada permite importar,
+validar y aceptar el plan R01 DEMO y visualizar el reporte del plan aceptado
+N.º 1. Esta comprobación no acredita el recorrido continuo completo ni la
+descarga PDF; F5 permanece pendiente.
 
 ## Pruebas automatizadas ejecutadas
 
@@ -86,9 +93,9 @@ Resultados de esta revisión:
 - Las pruebas de R01 ejercitan el contrato, las citas, la naturaleza REAL/DEMO, la validación, las acciones `Pendiente` y el rollback con una base aislada. No acreditan por sí solas el estado de MariaDB; la aceptación persistida se verificó aparte mediante SELECT.
 - Las pruebas automáticas de MCP cubren la paridad del auditor, la separación REAL/DEMO, los filtros de afirmaciones, las acciones persistidas y la ausencia de permisos de escritura.
 
-## n8n: copia segura y prueba real pendiente
+## n8n: copia segura y ejecución manual confirmada
 
-No se modificó ni se declara probado el workflow activo externo. `n8n/flujo_auditoria.github.json` conserva los cinco nodos y sus conexiones, pero usa un marcador en lugar de la clave; no es ejecutable hasta configurar una credencial. El export local original `n8n/flujo_auditoria.json` permanece excluido de Git y no fue modificado. Para una prueba controlada:
+No se modificó el workflow activo externo. El propietario confirmó que el flujo fue ejecutado manualmente con sus cinco nodos correctos y generó el informe de auditoría ID 2. Esta revisión no repitió la ejecución. `n8n/flujo_auditoria.github.json` conserva los cinco nodos y sus conexiones, pero usa un marcador en lugar de la clave; no es ejecutable hasta configurar una credencial. El export local original `n8n/flujo_auditoria.json` permanece excluido de Git y no fue modificado. Para una prueba controlada adicional:
 
 1. Importar la copia segura como un workflow separado/inactivo; no reemplazar ni editar el workflow activo.
 2. En la copia, configurar una credencial administrada de tipo Header Auth para el encabezado `x-goog-api-key`, introduciendo la clave existente solo en el formulario de credenciales de n8n. Seleccionar esa credencial en el nodo de Gemini y retirar el valor marcador de la copia. No escribir la clave en expresiones, exportaciones, capturas ni logs.
@@ -96,10 +103,10 @@ No se modificó ni se declara probado el workflow activo externo. `n8n/flujo_aud
 4. No ejecutar el flujo completo contra la base del proyecto: `app/api/informe.php` realiza un `INSERT` en `informes_auditoria` al guardar el resumen. Usar una instancia de prueba conectada a una base aislada para verificar también ese nodo; de lo contrario, detener la prueba antes del POST de guardado.
 5. Ejecutar manualmente la copia y comprobar las ramas del IF, la respuesta de Gemini de cinco líneas y la respuesta del endpoint. Revisar la evidencia sin mostrar encabezados sensibles y conservar el registro de ejecución sin credenciales.
 
-Esta es una guía, no un resultado observado; no se ejecutó la prueba en esta tarea.
+La guía siguiente corresponde a una repetición adicional con base aislada. No sustituye la ejecución manual confirmada por el propietario ni fue ejecutada en esta revisión.
 
 ## Requisitos que aún no se pueden demostrar
 
-- La ejecución real del workflow n8n en una instancia de prueba con base aislada; la copia saneada no demuestra una ejecución.
+- Una repetición independiente del workflow n8n en una instancia de prueba con base aislada. La ejecución manual confirmada por el propietario produjo el informe ID 2, pero no constituye una prueba reproducida por esta revisión ni una ejecución contra una base aislada.
 - Un reporte aceptado que cite AF:5 y AF:6 en los pasos 5 y 6. El PDF actual coincide con el plan persistido, que cita AF:4 en las seis acciones; corregirlo requiere una nueva versión autorizada del plan.
 - La aplicabilidad de AF:9–AF:12 al proveedor y a la oferta FRP/PRFV, ya que las afirmaciones describen contratación de bienes y servicios locales.

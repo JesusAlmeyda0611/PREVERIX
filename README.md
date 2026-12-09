@@ -8,6 +8,12 @@
 **Curso:** Inteligencia Artificial<br>
 **Docente:** Dra. Amanda Durán Carhuamaca
 
+**Demo pública:** https://preverix-almeydachico.infinityfree.me/
+
+**Paquete funcional publicado:** `deployment/infinityfree/htdocs-full/`. La carpeta
+`deployment/infinityfree/htdocs/` se conserva como respaldo histórico de la versión
+de solo consulta.
+
 ## Descripción
 
 PREVERIX es un motor de inteligencia comercial B2B para organizar evidencia sobre clientes corporativos. El caso académico considera a un proveedor de rejillas, plataformas y tuberías de plástico reforzado con fibra de vidrio (FRP/PRFV), cuyo cliente objetivo es Minera Las Bambas (Perú). Según el D0, el proveedor nunca le ha vendido.
@@ -47,9 +53,9 @@ P1 conserva la ficha editable y muestra indicadores de evidencia real vinculada 
 | MySQL/MariaDB y XAMPP | Persistencia y entorno local. |
 | HTML y CSS | Interfaz web adaptable. |
 | JavaScript sin frameworks | Interactividad del navegador. |
-| API de Gemini con JSON estructurado | Cliente y extractor PHP; prompt v2 activo y v1 preservado. E1–E5 tienen resultados confirmados, documentados en `docs/pruebas-dia4.md`. |
+| API de Gemini con JSON estructurado | Cliente y extractor PHP; prompt v2 activo y v1 preservado. InfinityFree usa `gemini-3.5-flash-lite` configurado en el paquete funcional. |
 | Python MCP de solo lectura | Servidor con `buscar_cargos`, `ver_afirmaciones`, `ver_vacios` y `ver_expediente`; requiere la cuenta `preverix_mcp` con el rol activo `preverix_mcp_ro`. Las cuatro herramientas usan consultas SELECT. |
-| n8n | No integrado en el Día 3; previsto para orquestación futura. |
+| n8n | Flujo ejecutado manualmente por el propietario con cinco nodos correctos y informe de auditoría ID 2; esta revisión no repitió la prueba. |
 | GitHub | Repositorio y control de versiones. |
 | Mermaid | Diagramas de documentación cuando corresponde. |
 
@@ -113,6 +119,14 @@ preverix-almeyda/
 ├── tests/python/
 ├── n8n/
 │   └── flujo_auditoria.github.json  # export saneado; sin credenciales
+├── deployment/
+│   └── infinityfree/
+│       ├── preverix_demo.sql        # datos DEMO; sin rutinas ni privilegios
+│       ├── preverix_demo_v2.sql    # esquema funcional DEMO
+│       ├── migracion_infinityfree_v2.sql
+│       ├── htdocs/                 # respaldo histórico de solo consulta
+│       ├── htdocs-full/            # paquete funcional publicado
+│       └── README-funcional.md
 ├── mcp/
 │   ├── server.py
 │   ├── requirements.txt
@@ -127,6 +141,11 @@ preverix-almeyda/
     ├── pruebas-dia4.md
     ├── bitacora-dia4.md
     ├── pruebas-dia5.md
+    ├── seguridad.md
+    ├── despliegue.md
+    ├── gobernanza.md
+    ├── acta-aceptacion.md
+    ├── bitacora-dia6.md
     ├── bitacora-dia5.md
     ├── reporte-r01.pdf
     └── adr/
@@ -140,9 +159,26 @@ preverix-almeyda/
 - **P2 — Directorio:** consulta cargos, personas y vínculos como registros distintos; permite buscar y filtrar, muestra etiquetas para estados/datos simulados y presenta «No consignado» cuando familia o nivel son `NULL`.
 - **P3 — Detalle con evidencia:** desde un cargo o persona de P2 muestra afirmaciones, fuentes y el historial de versiones. Las fechas del dato y de consulta se presentan por separado; los campos nulos se muestran como «No consignado».
 - **P4 — Registrar o corregir afirmaciones:** permite registrar fuentes y afirmaciones, asociar fuentes y corregir una afirmación mediante una nueva versión. Las afirmaciones y sus asociaciones se guardan mediante `registrar_version_afirmacion`, no mediante escrituras directas desde PHP a esas tablas.
-- **Día 4 — Extraer afirmaciones:** previsualiza propuestas con CSRF, selección de fuente, verificación VR y etiquetas DEMO. Una confirmación separada revalida y prevalida el lote completo; las afirmaciones aceptadas se guardan en una única transacción mediante `registrar_extraccion_verificada`. Si una llamada falla, PHP revierte el lote. El esquema debe detectar el marcador de versión atómica antes de habilitar el guardado.
+- **Día 4 — Extraer afirmaciones:** previsualiza propuestas con CSRF, selección de fuente, verificación VR y etiquetas DEMO. En la instalación local, una confirmación separada revalida y persiste el lote mediante `registrar_extraccion_verificada` y una transacción. En InfinityFree, el paquete funcional usa una transacción PHP/PDO equivalente sin procedimientos. Si una llamada falla, PHP revierte el lote.
 - **Día 5 — Auditor y mapa:** recorre las nueve celdas existentes con código PHP determinista, muestra los cinco estados de cobertura, motivos y tareas correctivas, y enlaza cargos con evidencia a P3. Excluye afirmaciones históricas, no infiere asociaciones y mantiene los expedientes reales y DEMO separados.
 - **Día 5 — Agente estratega R01:** recibe JSON generado en la Ruta B con las cuatro herramientas MCP de lectura. PHP valida de forma determinista el contrato, las citas activas, la vigencia, la naturaleza REAL/DEMO y los vacíos antes de mostrar la previsualización. La persona confirma la aceptación; solo entonces se guardan el plan y sus acciones como `Pendiente`. El reporte R01 presenta la fotografía aceptada y puede imprimirse. No genera ni envía contactos y no garantiza una RFQ.
+
+## Publicación funcional en InfinityFree
+
+La URL pública [https://preverix-almeydachico.infinityfree.me/](https://preverix-almeydachico.infinityfree.me/)
+permite consulta pública y operaciones autenticadas sobre datos DEMO. El
+propietario confirmó autenticación, extracción con Gemini, auditor, simulación
+A2, importación/validación/aceptación R01 y visualización del reporte del plan
+N.º 1.
+
+La publicación usa persistencia PHP/PDO transaccional en lugar de procedimientos
+almacenados y triggers no disponibles en el hosting. Conserva VR-1 a VR-8,
+historial de versiones, integridad referencial y validación R01. El acceso de
+escritura requiere autenticación, CSRF y límite diario de Gemini. MCP y n8n
+continúan en el entorno local.
+
+La guía de instalación y configuración está en
+[deployment/infinityfree/README-funcional.md](deployment/infinityfree/README-funcional.md).
 
 ## Instalación normal
 
@@ -334,13 +370,13 @@ El verificador determinista implementa funciones identificables VR-1 a VR-8. El 
 
 El servidor MCP publica cuatro herramientas de solo lectura: `buscar_cargos`, `ver_afirmaciones`, `ver_vacios` y `ver_expediente`. Cada consulta usa `preverix_mcp` con el rol activo `preverix_mcp_ro`; no hay fallback a `root`. `ver_vacios` reproduce las reglas deterministas del auditor PHP para el expediente solicitado. `ver_expediente` devuelve solo las acciones R01 persistidas y sus estados, sin generarlas. Para bases existentes, aplica la migración SELECT-only `database/migracion_dia5_mcp_tools.sql`. La configuración de VS Code está en `.vscode/mcp.json`; instrucciones en [mcp/README.md](mcp/README.md).
 
-Estado final según los resultados confirmados por el usuario: E1 superada y visible en Directorio/Evidencias; E2 registró el título original y traducción de Carla, el vínculo y tres experiencias sin cargos adicionales; E3 registró la vacante, sede y funciones, detectó la instrucción maliciosa y no registró a DEMO Pedro Falso Inventado; E4 descartó seis duplicados mediante VR-7 sin afirmaciones nuevas; E5 ejecutó ambas herramientas MCP y el INSERT de comprobación fue rechazado por permisos. Las ejecuciones iniciales fallidas se conservan como antecedentes en [docs/bitacora-dia4.md](docs/bitacora-dia4.md) y [docs/pruebas-dia4.md](docs/pruebas-dia4.md). n8n permanece como integración futura y no se añadió ningún flujo.
+Estado final según los resultados confirmados por el usuario: E1 superada y visible en Directorio/Evidencias; E2 registró el título original y traducción de Carla, el vínculo y tres experiencias sin cargos adicionales; E3 registró la vacante, sede y funciones, detectó la instrucción maliciosa y no registró a DEMO Pedro Falso Inventado; E4 descartó seis duplicados mediante VR-7 sin afirmaciones nuevas; E5 ejecutó ambas herramientas MCP y el INSERT de comprobación fue rechazado por permisos. Las ejecuciones iniciales fallidas se conservan como antecedentes en [docs/bitacora-dia4.md](docs/bitacora-dia4.md) y [docs/pruebas-dia4.md](docs/pruebas-dia4.md). El propietario confirmó la ejecución manual de n8n con cinco nodos correctos y el informe de auditoría ID 2; esta revisión no repitió la prueba.
 
 ## Día 5: auditor, mapa y estratega R01
 
 El auditor de vacíos y el mapa familia × nivel son deterministas y no usan IA. Los estados son `No aplica`, `Sin evidencia`, `Solo sugerida`, `Evidencia parcial` y `Con evidencia del cliente`. Una afirmación cubre una celda solo si no es histórica, referencia expresamente esa celda y su cargo tiene la misma familia y nivel. `Vigencia pendiente` no se muestra como cobertura confirmada. Las naturalezas de organización, fuente, extracción y cargo deben coincidir; una inconsistencia detiene el mapa en lugar de producir un resultado parcial engañoso.
 
-Las tres tareas de investigación con búsquedas específicas reutilizan las consultas del D0; para el resto de celdas no se inventan términos ni cargos. El mapa muestra cantidades separadas por expediente real o simulado, etiqueta los cargos DEMO y enlaza su trazabilidad a P3. Si no hay vacíos, muestra el cierre obligatorio: “Sin vacíos detectados en las fuentes registradas; esto no prueba que no existan otros cargos”. El auditor no usa Gemini ni modifica datos. El estratega R01 está implementado por Ruta B: Copilot consulta las cuatro herramientas MCP de solo lectura y PHP valida, previsualiza y persiste únicamente después de la aceptación humana. El plan #1 del expediente REAL #1 y sus seis acciones `Pendiente` están confirmados en la base local. n8n sigue siendo externo; el repositorio contiene una copia saneada del export, pero no se acredita la ejecución del workflow activo.
+Las tres tareas de investigación con búsquedas específicas reutilizan las consultas del D0; para el resto de celdas no se inventan términos ni cargos. El mapa muestra cantidades separadas por expediente real o simulado, etiqueta los cargos DEMO y enlaza su trazabilidad a P3. Si no hay vacíos, muestra el cierre obligatorio: “Sin vacíos detectados en las fuentes registradas; esto no prueba que no existan otros cargos”. El auditor no usa Gemini ni modifica datos. El estratega R01 está implementado por Ruta B: Copilot consulta las cuatro herramientas MCP de solo lectura y PHP valida, previsualiza y persiste únicamente después de la aceptación humana. El plan #1 del expediente REAL #1 y sus seis acciones `Pendiente` están confirmados en la base local. n8n se mantiene en el entorno local; el repositorio contiene una copia saneada del export y el propietario confirmó la ejecución manual con informe ID 2, sin repetición por esta revisión.
 
 Prueba aislada del servicio (no conecta a MariaDB):
 
@@ -374,7 +410,7 @@ La previsualización no escribe. Tras revisar citas y confirmar la aceptación, 
 
 En una instalación nueva, `schema.sql` incorpora la estructura y permisos. En una base existente, verifica qué migraciones de Día 5 faltan antes de aplicar cualquiera; no las ejecutes a ciegas ni sobre una base activa sin respaldo y autorización. La consulta de solo lectura confirmó el plan R01 #1 del expediente REAL #1, aceptado el `2026-12-08 18:31:02`, con seis acciones `Pendiente`. El PDF exportado ocupa una página A4 horizontal y presenta ficha, mapa, vacíos, plan, citas y advertencia; sus seis acciones citan AF:4 y no reflejan la corrección solicitada con AF:5/AF:6 para los pasos 5 y 6. En A3, `ver_afirmaciones` devolvió 15 afirmaciones y AF:4, AF:5 y AF:6 respaldaron información del canal oficial; no se acreditaron cargos ni titulares con esa consulta. No se inventan.
 
-La copia saneada para GitHub está en `n8n/flujo_auditoria.github.json`; reemplaza el valor de API por un marcador y no contiene credenciales. El export local original `n8n/flujo_auditoria.json` se conserva fuera de Git. Aún no se documentó una ejecución del workflow activo; para completar esa evidencia, ejecútalo manualmente desde n8n y conserva el resultado.
+La copia saneada para GitHub está en `n8n/flujo_auditoria.github.json`; reemplaza el valor de API por un marcador y no contiene credenciales. El export local original `n8n/flujo_auditoria.json` se conserva fuera de Git. El propietario confirmó la ejecución manual del workflow activo con cinco nodos correctos y el informe ID 2; esta revisión no repitió la prueba.
 
 La prueba aislada de contrato, citas, verificación, aceptación, acciones pendientes y rollback se ejecuta con:
 
@@ -395,11 +431,21 @@ Los pasos y resultados de esta entrega se registran en [docs/pruebas-dia5.md](do
 - [Bitácora del Día 4](docs/bitacora-dia4.md)
 - [Bitácora del Día 5](docs/bitacora-dia5.md)
 - [Pruebas del Día 5](docs/pruebas-dia5.md)
+- [Revisión de seguridad del Día 6](docs/seguridad.md)
+- [Despliegue público InfinityFree](docs/despliegue.md)
+- [Paquete funcional InfinityFree](deployment/infinityfree/README-funcional.md)
+- [Gobernanza del Día 6](docs/gobernanza.md)
+- [Acta de aceptación v1.0](docs/acta-aceptacion.md)
+- [Bitácora del Día 6](docs/bitacora-dia6.md)
 - [Prompt activo del extractor v2](prompts/extractor_v2.md)
 - [Prompt anterior del extractor v1](prompts/extractor_v1.md)
 - [Prompt inicial del estratega v1.0](prompts/estratega_v1.md)
 - [Prompt vigente del estratega v1.1](prompts/estratega_v1.1.md)
 - [Servidor MCP de solo lectura](mcp/README.md)
+
+### Cierre del Día 6
+
+F1, F2, F3 y F4 quedaron realizados según las evidencias documentadas: 22 pruebas PHPUnit con 78 aserciones, cinco ataques adversarios, controles S1–S6, y la versión v1.0 preparada con la URL pública verificada. El propietario confirmó todas las etapas individuales de F5, incluida la aceptación del plan R01 N.º 2 y el reporte; F5 permanece pendiente hasta verificar el recorrido continuo y la descarga PDF. El flujo n8n fue ejecutado manualmente por el propietario con cinco nodos correctos y generó el informe ID 2; esta revisión no repitió la prueba.
 
 Los documentos originales del reto —Documento 1, *Caso y entrega del Día 1*, y Documento 2, *Día 2: Especificar y diseñar*— fueron fuentes de consulta y no se incluyen en el repositorio público.
 

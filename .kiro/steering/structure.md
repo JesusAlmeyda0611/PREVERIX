@@ -92,7 +92,7 @@ preverix-AlmeydaChico/
 
 La estructura de referencia del Documento 5 nombra `mcp/servidor.py`; el servidor existente se conserva como `mcp/server.py` para no renombrar un archivo funcional. El export local `n8n/flujo_auditoria.json` está excluido de Git; `n8n/flujo_auditoria.github.json` es la copia saneada destinada al repositorio. La copia no demuestra que el workflow activo se haya ejecutado. El reporte exportado `docs/reporte-r01.pdf` sí existe.
 
-P1–P4 y el Extractor, Auditor, mapa y estratega R01 están implementados. El módulo MCP expone cuatro herramientas de solo lectura. El reporte R01 y la validación/persistencia del plan están en sus módulos y servicios PHP. La integración con n8n permanece como flujo externo pendiente de evidencia.
+P1–P4 y el Extractor, Auditor, mapa y estratega R01 están implementados. El módulo MCP expone cuatro herramientas de solo lectura. El reporte R01 y la validación/persistencia del plan están en sus módulos y servicios PHP. El paquete InfinityFree funcional usa `htdocs-full/`, autenticación, CSRF, datos DEMO y persistencia PHP/PDO transaccional. n8n permanece externo; su ejecución manual fue confirmada por el propietario, pero no se repite aquí.
 
 ## Convenciones de nombres de archivos
 

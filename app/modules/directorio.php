@@ -497,11 +497,11 @@ try {
         ]);
         $linkCount = (int) $vinculosQuery->fetchColumn();
     }
-} catch (RuntimeException $exception) {
-    $connectionError = $exception->getMessage();
 } catch (PDOException $exception) {
     error_log('[PREVERIX] Error al consultar el directorio: ' . $exception->getMessage());
     $connectionError = 'No fue posible consultar el directorio. Revisa la conexión local con MySQL.';
+} catch (RuntimeException $exception) {
+    $connectionError = $exception->getMessage();
 }
 
 $cargos = array_values($cargosById);

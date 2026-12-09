@@ -7,7 +7,7 @@ PREVERIX utilizará exclusivamente las siguientes tecnologías:
 | Tecnología | Uso previsto |
 |---|---|
 | PHP con PDO | Backend web, validación de solicitudes y acceso parametrizado a MySQL. |
-| MySQL | Persistencia estructurada e integridad mediante claves, restricciones, enumeraciones y el procedimiento autorizado de versionado. |
+| MySQL | Persistencia estructurada e integridad mediante claves, restricciones y enumeraciones. La instalación local conserva procedimientos autorizados; el paquete InfinityFree usa PHP/PDO transaccional equivalente. |
 | XAMPP | Entorno local de desarrollo con Apache y MySQL. |
 | HTML | Estructura semántica de las interfaces. |
 | CSS | Presentación visual y diseño adaptable de las interfaces. |
@@ -26,7 +26,7 @@ No se incorporarán frameworks frontend, frameworks backend adicionales ni motor
 - `database/schema.sql` define estructura, claves foráneas, restricciones de integridad, estados permitidos y los permisos/procedimiento descritos en el diseño. La aplicación valida además; no sustituye las restricciones de MySQL.
 - `database/seed.sql` contiene únicamente datos autorizados o simulados conforme al modelo; no crea hechos sobre el cliente sin fuente oficial.
 - `app/config.example.php` es la plantilla versionada y no contiene secretos. La configuración local `app/config.php` no se versiona. Los detalles de conexión y credenciales reales se completan solo en el entorno local y quedan excluidos por `.gitignore`.
-- La cuenta de ejecución de la aplicación no recibe permisos directos de inserción, actualización o eliminación sobre `afirmaciones` ni `afirmacion_fuente`; usa el procedimiento MySQL autorizado para registrar una afirmación inicial o una nueva versión y sus fuentes.
+- En la instalación local, la cuenta de ejecución no recibe permisos directos de inserción, actualización o eliminación sobre `afirmaciones` ni `afirmacion_fuente`; usa el procedimiento MySQL autorizado. En el paquete InfinityFree, la misma lógica se ejecuta en PHP/PDO dentro de transacciones, porque el hosting no admite procedimientos ni triggers.
 - En el Día 3, PHP, PDO y MySQL implementaron ficha, evidencias y directorio. El trabajo de preparación documental y SQL del Día 4 no equivale a integrar Gemini o MCP; n8n permanece fuera de ese día.
 
 ## API de Gemini con JSON estructurado
@@ -34,6 +34,10 @@ No se incorporarán frameworks frontend, frameworks backend adicionales ni motor
 Gemini se utiliza para la extracción asistida; su respuesta se solicita y valida como JSON estructurado conforme al contrato del Extractor. Ese contrato devuelve `fuente_id` y `afirmaciones` con los campos de propuesta, literal y validación humana definidos para la extracción. El Auditor es determinista y no utiliza Gemini. El agente estratega se implementa por Ruta B: Copilot consulta herramientas MCP de solo lectura y PHP valida el contrato R01 antes de permitir aceptación humana. Estos componentes no comparten un esquema JSON implícito y la salida estructurada no convierte inferencias en afirmaciones.
 
 El almacenamiento requiere validación contra las reglas de fuente y evidencia.
+
+El paquete funcional de InfinityFree utiliza `gemini-3.5-flash-lite`, lee la
+configuración desde `app/config/public.php`, conserva el contrato JSON y aplica
+un límite diario configurable. La clave se mantiene fuera del repositorio.
 
 Para el extractor del Día 4, la salida JSON oficial se valida de forma estricta en PHP y se aplica VR-1 a VR-8 con código determinista, sin delegar decisiones al modelo. El prompt versionado lo redacta el estudiante. Una respuesta fuera del esquema se rechaza y solo admite un reintento.
 
@@ -51,7 +55,7 @@ El servidor MCP usa una cuenta MariaDB propia, distinta de `root` y de la cuenta
 
 ## n8n
 
-n8n se representa como un servicio externo a PREVERIX y podrá coordinar flujos autorizados mediante endpoints PHP. No tendrá conexión de escritura directa a MySQL, autoridad para crear afirmaciones no validadas ni para modificar el historial. Toda escritura se realizará mediante componentes PHP controlados y auditables. La copia saneada del workflow del Día 5 está en `n8n/flujo_auditoria.github.json`; el export original permanece local y excluido de Git. No se declara ejecutado el workflow.
+n8n se representa como un servicio externo a PREVERIX y podrá coordinar flujos autorizados mediante endpoints PHP. No tendrá conexión de escritura directa a MySQL, autoridad para crear afirmaciones no validadas ni para modificar el historial. Toda escritura se realizará mediante componentes PHP controlados y auditables. La copia saneada del workflow del Día 5 está en `n8n/flujo_auditoria.github.json`; el export original permanece local y excluido de Git. El propietario confirmó su ejecución manual con cinco nodos correctos y el informe ID 2; esta revisión no repite la prueba.
 
 ## Git y documentación
 

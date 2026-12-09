@@ -27,7 +27,7 @@ C4Context
 El usuario comercial utiliza la aplicación para crear expedientes, fuentes y afirmaciones, gestionar el directorio, auditar vacíos y revisar acciones. PREVERIX no garantiza ventas ni interpreta una inferencia como hecho confirmado.
 
 Fuera del alcance quedan búsqueda masiva, redes sociales, generación o envío automático de mensajes, cuentas de varios clientes y pagos.
-P1–P4 son las pantallas previas del Día 3. En el Día 4 se incorpora el servicio de extracción Gemini, el verificador determinista, la pantalla de previsualización y el servidor MCP de solo lectura. La persistencia del extractor usa procedimientos autorizados y una transacción para el lote; n8n permanece como integración futura.
+P1–P4 son las pantallas previas del Día 3. En el Día 4 se incorpora el servicio de extracción Gemini, el verificador determinista, la pantalla de previsualización y el servidor MCP de solo lectura. La instalación local usa procedimientos autorizados y una transacción para el lote. El paquete InfinityFree conserva la misma lógica mediante PHP/PDO transaccional, porque el hosting no admite procedimientos ni triggers.
 
 ### 2.2 Diagrama de contenedores
 
@@ -48,7 +48,7 @@ C4Container
     System_Ext(n8n, "n8n", "Servicio externo que orquesta flujos autorizados")
 
     Rel(comercial, web, "Usa", "HTTP")
-    Rel(web, db, "Lee y escribe; versiona afirmaciones solo por procedimiento autorizado", "PDO/MySQL")
+    Rel(web, db, "Lee y escribe; versiona afirmaciones por procedimiento local o transacción PHP equivalente", "PDO/MySQL")
     Rel(mcp, db, "Consulta autorizada (solo lectura)", "MySQL, permiso SELECT")
     Rel(web, ia, "Solicita propuestas", "Código PHP")
     Rel(ia, gemini, "Envía texto fuente e instrucciones", "API JSON")
@@ -71,7 +71,7 @@ El servidor MCP publica únicamente herramientas de lectura con parámetros vali
 | Servidor MCP Python | Consultar únicamente datos aprobados para lecturas | Insertar, actualizar, eliminar o sobrescribir registros |
 | Servicio externo n8n | Coordinar flujos autorizados iniciados por la aplicación PHP | Conectarse directamente a MySQL, crear afirmaciones definitivas, enviar mensajes o operar fuera del PMV |
 
-Todas las escrituras pasan por la aplicación PHP. El MCP se conecta a MySQL con credenciales de solo lectura y permiso SELECT; no escribe en la base de datos. n8n queda fuera del límite de PREVERIX y no tiene conexión directa de escritura a MySQL. Las respuestas de Gemini se consideran propuestas hasta que un usuario las valide.
+Todas las escrituras pasan por la aplicación PHP. El MCP se conecta a MySQL con credenciales de solo lectura y permiso SELECT; no escribe en la base de datos. n8n queda fuera del límite de PREVERIX y no tiene conexión directa de escritura a MySQL. Las respuestas de Gemini se consideran propuestas hasta que un usuario las valide. El paquete público añade autenticación, CSRF y límite diario de Gemini; mantiene exclusivamente datos DEMO.
 
 ## 3. Modelo entidad-relación
 
@@ -576,7 +576,7 @@ El Día 3 comprende expresamente las cuatro primeras pantallas descritas abajo. 
 - **Auditor (Día 5, alcance implementado):** servicio PHP determinista, sin IA, que clasifica las nueve celdas y genera vacíos con motivo y tarea. La vista presenta mapa 3 × 3, conteos y acceso a evidencia P3. No modifica la base. El manejo de resultados parciales por falta de acceso o presupuesto permanece futuro.
 - **Agente estratega (Día 5, Ruta B):** importa JSON generado en Copilot con las cuatro herramientas MCP existentes, lo valida y previsualiza antes de una aceptación humana. Guarda las acciones como `Pendiente`; el reporte R01 presenta plan, mapa, vacíos y citas para impresión. No se implementan Gemini para estrategia, n8n ni envío de comunicaciones.
 - **Validaciones:** instrucciones de fuentes tratadas como datos no confiables; una respuesta inválida admite un solo reintento; estado y vigencia los determina código; ninguna fuente simulada confirma datos reales; no se automatizan contactos.
-- **Estado:** pantalla, servicios PHP, servidor MCP, auditor/mapa e importación/aceptación R01 implementados. Las cuatro herramientas MCP comparten la conexión `preverix_mcp`, exigen el rol `preverix_mcp_ro` y ejecutan consultas de lectura. La paridad de clasificación y tareas entre `ver_vacios` y `AuditorVacios.php` se prueba automáticamente. Una consulta de solo lectura confirmó el plan R01 #1 aceptado para el expediente REAL #1 y seis acciones `Pendiente`. `docs/reporte-r01.pdf` contiene el mapa, vacíos, plan, citas y advertencia en una página A4 horizontal; sus citas actuales son AF:4 en los seis pasos y no incluyen la enmienda solicitada con AF:5/AF:6 para los pasos 5 y 6. `n8n/flujo_auditoria.github.json` es la copia saneada destinada al repositorio; no hay evidencia de ejecución del workflow activo. Los resultados E1–E5 y la comprobación visual anterior se conservan según lo confirmado por el usuario; la instalación limpia de los tres scripts Día 4 en MariaDB 10.4.32 está documentada en `README.md`.
+- **Estado:** pantalla, servicios PHP, servidor MCP, auditor/mapa e importación/aceptación R01 implementados. La publicación InfinityFree funcional añade autenticación, CSRF, límites Gemini y persistencia PHP/PDO transaccional sobre datos DEMO. Las cuatro herramientas MCP comparten la conexión `preverix_mcp`, exigen el rol `preverix_mcp_ro` y ejecutan consultas de lectura. La paridad de clasificación y tareas entre `ver_vacios` y `AuditorVacios.php` se prueba automáticamente. Una consulta de solo lectura confirmó el plan R01 #1 aceptado para el expediente REAL #1 y seis acciones `Pendiente`. `docs/reporte-r01.pdf` contiene el mapa, vacíos, plan, citas y advertencia en una página A4 horizontal; sus citas actuales son AF:4 en los seis pasos y no incluyen la enmienda solicitada con AF:5/AF:6 para los pasos 5 y 6. `n8n/flujo_auditoria.github.json` es la copia saneada destinada al repositorio; el propietario confirmó una ejecución manual con cinco nodos correctos y el informe ID 2, sin repetición independiente. Los resultados E1–E5 y la comprobación visual anterior se conservan según lo confirmado por el usuario; la instalación limpia de los tres scripts Día 4 en MariaDB 10.4.32 está documentada en `README.md`.
 - **Requisitos:** R-03, R-05, R-08, R-13, R-14, R-15, R-16 y R-18.
 
 ## 6. Trazabilidad entre requisitos y diseño

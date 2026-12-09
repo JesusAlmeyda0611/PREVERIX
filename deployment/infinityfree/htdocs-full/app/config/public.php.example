@@ -1,0 +1,13 @@
+<?php
+declare(strict_types=1);
+
+return [
+    'auth' => [
+        'password_hash' => 'PENDIENTE_CONFIGURAR_HASH_BCRYPT',
+    ],
+    'gemini' => [
+        'api_key' => 'PENDIENTE_CONFIGURAR',
+        'model' => 'gemini-3.5-flash-lite',
+        'daily_limit' => 10,
+    ],
+];

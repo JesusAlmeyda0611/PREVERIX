@@ -1,0 +1,13 @@
+<?php
+declare(strict_types=1);
+
+return [
+    'database' => [
+        'host' => 'sql104.infinityfree.com',
+        'port' => 3306,
+        'name' => 'if0_43657642_preverix_demo',
+        'charset' => 'utf8mb4',
+        'username' => 'if0_43657642',
+        'password' => 'PENDIENTE_CONFIGURAR',
+    ],
+];

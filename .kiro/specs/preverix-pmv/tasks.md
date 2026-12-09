@@ -4,6 +4,19 @@
 
 Este plan registra el estado de implementación de PREVERIX. Una casilla se marca únicamente cuando el criterio de finalización cuenta con evidencia suficiente; las casillas sin marcar permanecen pendientes o no verificadas.
 
+## Estado actual de publicación
+
+- La versión pública de InfinityFree permite consulta y escritura autenticada
+  sobre datos DEMO.
+- El propietario confirmó autenticación, extractor con Gemini,
+  auditor/simulación A2, importación/aceptación R01 y visualización del reporte
+  del plan N.º 1.
+- El paquete usa PHP/PDO transaccional porque InfinityFree no admite
+  procedimientos, triggers, roles ni privilegios administrativos.
+- El modelo público es `gemini-3.5-flash-lite`.
+- MCP y n8n permanecen locales.
+- F5 continúa pendiente hasta verificar el recorrido continuo y la descarga PDF.
+
 El proyecto es individual y pertenece a Almeyda Chico Jesús Jean Piere. Las tareas respetan el stack PHP, MySQL sobre XAMPP, HTML, CSS, JavaScript sin frameworks, API de Gemini, servidor MCP Python de solo lectura, n8n, GitHub y Mermaid.
 
 Las fases respetan los seis componentes oficiales del PMV: Ficha de expediente, Base de evidencias, Directorio y mapa, Extractor con IA, Auditor y Agente estratega.

@@ -111,7 +111,7 @@ try {
 }
 
 $verifier = new ExtractionVerifier();
-expect(ExtractionVerifier::VERSION === '2.2', 'La versión del verificador no avanzó para invalidar previsualizaciones antiguas.');
+expect(ExtractionVerifier::VERSION === '2.8', 'La versión del verificador no avanzó para invalidar previsualizaciones antiguas.');
 $sourceText = 'Cargo Alpha: vacante de nivel medio.';
 $single = (object) ['afirmaciones' => [testClaim()], 'instrucciones_detectadas' => []];
 $preview = $verifier->verify($single, $sourceText, testSource());
