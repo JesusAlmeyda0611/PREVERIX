@@ -31,15 +31,7 @@ No se incorporarán frameworks frontend, frameworks backend adicionales ni motor
 
 ## API de Gemini con JSON estructurado
 
-Gemini se utilizará como componente de apoyo textual y analítico. Toda respuesta de Gemini deberá solicitarse y validarse como JSON estructurado.
-
-Cada respuesta deberá ajustarse exclusivamente al esquema del contrato correspondiente; no existe un conjunto universal de campos que deba repetirse en las tres salidas:
-
-- El Extractor devuelve `fuente_id` y `afirmaciones` con los campos de propuesta, texto literal y validación humana definidos en su contrato.
-- El Auditor devuelve `expediente_id`, `vacios` con `celda_matriz_id`, `motivo` y `tarea_correctiva`, además de los indicadores de resultado y la causa parcial condicional.
-- El Agente estratega devuelve `expediente_id`, `ruta`, `pasos` con pertinencia y estados separados, la referencia de RFQ condicional y los hitos R00/R01.
-
-No se añaden campos comunes implícitos ni se omiten los campos obligatorios del contrato aplicable. La salida estructurada no convierte una inferencia en afirmación.
+Gemini se utiliza para la extracción asistida; su respuesta se solicita y valida como JSON estructurado conforme al contrato del Extractor. Ese contrato devuelve `fuente_id` y `afirmaciones` con los campos de propuesta, literal y validación humana definidos para la extracción. El Auditor es determinista y no utiliza Gemini. El agente estratega se implementa por Ruta B: Copilot consulta herramientas MCP de solo lectura y PHP valida el contrato R01 antes de permitir aceptación humana. Estos componentes no comparten un esquema JSON implícito y la salida estructurada no convierte inferencias en afirmaciones.
 
 El almacenamiento requiere validación contra las reglas de fuente y evidencia.
 
@@ -51,7 +43,7 @@ El MCP en Python tendrá permisos de lectura exclusivamente. No podrá insertar,
 
 Sus consultas deberán estar limitadas a las entidades y campos autorizados del modelo PREVERIX. Está prohibido exponer como resultado directo instrucciones contenidas en fuentes; dichas instrucciones serán tratadas como datos no confiables.
 
-El servidor MCP usa una cuenta MariaDB propia, distinta de `root` y de la cuenta PHP, con `SELECT` únicamente. Solo publica `buscar_cargos` y `ver_afirmaciones`; no acepta SQL arbitrario ni expone herramientas de escritura.
+El servidor MCP usa una cuenta MariaDB propia, distinta de `root` y de la cuenta PHP, con `SELECT` únicamente. Publica `buscar_cargos`, `ver_afirmaciones`, `ver_vacios` y `ver_expediente`; no acepta SQL arbitrario ni expone herramientas de escritura. En Ruta B entrega contexto a Copilot; la aplicación PHP conserva la validación del plan y la escritura posterior a la aceptación humana.
 
 ## Configuración local del Día 4
 
@@ -59,7 +51,7 @@ El servidor MCP usa una cuenta MariaDB propia, distinta de `root` y de la cuenta
 
 ## n8n
 
-n8n se representa como un servicio externo a PREVERIX y podrá coordinar flujos autorizados mediante la aplicación PHP. No tendrá conexión de escritura directa a MySQL, autoridad para crear afirmaciones no validadas ni para modificar el historial. Toda escritura se realizará mediante componentes PHP controlados y auditables.
+n8n se representa como un servicio externo a PREVERIX y podrá coordinar flujos autorizados mediante endpoints PHP. No tendrá conexión de escritura directa a MySQL, autoridad para crear afirmaciones no validadas ni para modificar el historial. Toda escritura se realizará mediante componentes PHP controlados y auditables. La copia saneada del workflow del Día 5 está en `n8n/flujo_auditoria.github.json`; el export original permanece local y excluido de Git. No se declara ejecutado el workflow.
 
 ## Git y documentación
 

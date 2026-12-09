@@ -137,6 +137,7 @@ document.querySelectorAll('[data-p4-assertion-form]').forEach((form) => {
             });
             updateAssociationRequirements();
         });
+
     }
 
     associationRows.forEach((row) => {
@@ -147,7 +148,53 @@ document.querySelectorAll('[data-p4-assertion-form]').forEach((form) => {
             }
             updateAssociationRequirements();
         });
+
     });
 
     updateAssociationRequirements();
+});
+
+const r01FileInput = document.querySelector('[data-r01-file]');
+const r01JsonInput = document.querySelector('#r01-json');
+const r01FileStatus = document.querySelector('[data-r01-file-status]');
+if (r01FileInput && r01JsonInput) {
+    r01FileInput.addEventListener('change', async () => {
+        const [file] = r01FileInput.files;
+        if (!file) {
+            return;
+        }
+        try {
+            r01JsonInput.value = await file.text();
+            if (r01FileStatus) {
+                r01FileStatus.textContent = `JSON cargado localmente: ${file.name}`;
+            }
+        } catch {
+            if (r01FileStatus) {
+                r01FileStatus.textContent = 'No se pudo leer el archivo seleccionado.';
+            }
+        }
+    });
+}
+
+const r01AcceptForm = document.querySelector('[data-r01-accept-form]');
+if (r01AcceptForm) {
+    r01AcceptForm.addEventListener('submit', (event) => {
+        if (!window.confirm('¿Confirmas guardar las acciones de este plan R01 como Pendiente?')) {
+            event.preventDefault();
+        }
+    });
+}
+
+document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) {
+        return;
+    }
+
+    const printButton = event.target.closest('[data-r01-print]');
+    if (!printButton) {
+        return;
+    }
+
+    event.preventDefault();
+    window.print();
 });

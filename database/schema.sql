@@ -167,6 +167,22 @@ CREATE TABLE celdas_matriz (
     CONSTRAINT chk_celdas_aplicable CHECK (aplicable IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE planes_r01 (
+    plan_r01_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    expediente_id INT UNSIGNED NOT NULL,
+    plan_json LONGTEXT NOT NULL,
+    contexto_json LONGTEXT NOT NULL,
+    fecha_aceptacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (plan_r01_id),
+    UNIQUE KEY uq_planes_r01_id_expediente (plan_r01_id, expediente_id),
+    KEY idx_planes_r01_expediente_fecha (expediente_id, fecha_aceptacion),
+    CONSTRAINT fk_planes_r01_expedientes
+        FOREIGN KEY (expediente_id) REFERENCES expedientes (expediente_id)
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
+    CONSTRAINT chk_planes_r01_json CHECK (JSON_VALID(plan_json)),
+    CONSTRAINT chk_planes_r01_contexto_json CHECK (JSON_VALID(contexto_json))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE vinculos (
     vinculo_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
     persona_id INT UNSIGNED NOT NULL,
@@ -295,6 +311,7 @@ CREATE TABLE afirmacion_fuente (
 CREATE TABLE acciones (
     accion_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
     expediente_id INT UNSIGNED NOT NULL,
+    plan_r01_id INT UNSIGNED NULL,
     descripcion_paso TEXT NOT NULL,
     responsable VARCHAR(255) NULL,
     fecha DATE NULL,
@@ -308,8 +325,13 @@ CREATE TABLE acciones (
     ) NOT NULL,
     PRIMARY KEY (accion_id),
     KEY idx_acciones_expediente_id (expediente_id),
+    KEY idx_acciones_plan_r01_expediente (plan_r01_id, expediente_id),
     CONSTRAINT fk_acciones_expedientes
         FOREIGN KEY (expediente_id) REFERENCES expedientes (expediente_id)
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
+    CONSTRAINT fk_acciones_plan_r01_expediente
+        FOREIGN KEY (plan_r01_id, expediente_id)
+        REFERENCES planes_r01 (plan_r01_id, expediente_id)
         ON UPDATE RESTRICT ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -1969,8 +1991,10 @@ GRANT UPDATE (
     ON preverix_db.expedientes TO 'preverix_app';
 GRANT SELECT
     ON preverix_db.celdas_matriz TO 'preverix_app';
-GRANT SELECT
+GRANT SELECT, INSERT
     ON preverix_db.acciones TO 'preverix_app';
+GRANT SELECT, INSERT
+    ON preverix_db.planes_r01 TO 'preverix_app';
 GRANT SELECT
     ON preverix_db.rechazos_afirmacion TO 'preverix_app';
 GRANT SELECT, INSERT
@@ -1993,7 +2017,7 @@ GRANT EXECUTE
 GRANT SELECT (
     cargo_id, identificador_visible, es_simulado, es_vacante,
     titulo_original, idioma_titulo, traduccion_titulo,
-    familia_funcional, nivel
+    familia_funcional, nivel, fuente_id
 )
     ON preverix_db.cargos TO 'preverix_mcp_ro';
 GRANT SELECT (cargo_id, persona_id)
@@ -2001,8 +2025,9 @@ GRANT SELECT (cargo_id, persona_id)
 GRANT SELECT (persona_id, identificador_visible, es_simulada, nombre)
     ON preverix_db.personas TO 'preverix_mcp_ro';
 GRANT SELECT (
-    afirmacion_id, cargo_id, sujeto, atributo, valor,
-    estado_evidencia, estado_vigencia, fecha_creacion, fuente_id
+    afirmacion_id, organizacion_id, expediente_id, cargo_id, celda_matriz_id,
+    sujeto, atributo, valor, estado_evidencia, estado_vigencia,
+    es_historico, fecha_creacion, fuente_id
 )
     ON preverix_db.afirmaciones TO 'preverix_mcp_ro';
 GRANT SELECT (
@@ -2017,6 +2042,21 @@ GRANT SELECT (
     persona_id, vinculo_id, clave_idempotencia, fecha_extraccion
 )
     ON preverix_db.afirmacion_extraccion TO 'preverix_mcp_ro';
+GRANT SELECT (organizacion_id, es_simulada)
+    ON preverix_db.organizaciones TO 'preverix_mcp_ro';
+GRANT SELECT (
+    expediente_id, organizacion_id, cliente, oferta, ruta, objetivo
+)
+    ON preverix_db.expedientes TO 'preverix_mcp_ro';
+GRANT SELECT (
+    celda_matriz_id, expediente_id, familia, nivel,
+    aplicable, prioridad, estado_investigacion
+)
+    ON preverix_db.celdas_matriz TO 'preverix_mcp_ro';
+GRANT SELECT (accion_id, expediente_id, plan_r01_id, descripcion_paso, estado)
+    ON preverix_db.acciones TO 'preverix_mcp_ro';
+GRANT SELECT (plan_r01_id, expediente_id)
+    ON preverix_db.planes_r01 TO 'preverix_mcp_ro';
 
 -- Asignar el rol solo a la cuenta PHP; MariaDB combina privilegios, por lo que
 -- esa cuenta no debe recibir DML por otros grants ni por roles adicionales.

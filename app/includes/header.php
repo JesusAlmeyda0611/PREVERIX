@@ -8,7 +8,7 @@ declare(strict_types=1);
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#142d3b">
     <title><?= e($pageTitle) ?> | PREVERIX</title>
-    <link rel="stylesheet" href="assets/css/app.css">
+    <link rel="stylesheet" href="assets/css/app.css?v=<?= e((string) filemtime(__DIR__ . '/../assets/css/app.css')) ?>">
 </head>
 <body>
 <div class="app-shell">
@@ -62,6 +62,28 @@ declare(strict_types=1);
                 <span class="nav-icon" aria-hidden="true">05</span>
                 <span>Extraer afirmaciones</span>
             </a>
+            <div class="nav-section-label nav-section-day5">DÍA 5</div>
+            <a class="nav-item <?= $activePage === 'auditoria' ? 'is-active' : '' ?>"
+               href="index.php?page=auditoria" <?= $activePage === 'auditoria' ? 'aria-current="page"' : '' ?>>
+                <span class="nav-icon" aria-hidden="true">06</span>
+                <span>Auditor y mapa</span>
+            </a>
+            <a class="nav-item <?= $activePage === 'simulacion-a2' ? 'is-active' : '' ?>"
+               href="index.php?page=simulacion-a2" <?= $activePage === 'simulacion-a2' ? 'aria-current="page"' : '' ?>>
+                <span class="nav-icon" aria-hidden="true">07</span>
+                <span>Simulación A2</span>
+            </a>
+            <a class="nav-item <?= $activePage === 'estratega' ? 'is-active' : '' ?>"
+               href="index.php?page=estratega" <?= $activePage === 'estratega' ? 'aria-current="page"' : '' ?>>
+                <span class="nav-icon" aria-hidden="true">08</span>
+                <span>Importar plan R01</span>
+            </a>
+            <?php if ($activePage === 'reporte-r01'): ?>
+                <a class="nav-item is-active" href="index.php?page=reporte-r01" aria-current="page">
+                    <span class="nav-icon" aria-hidden="true">09</span>
+                    <span>Reporte R01</span>
+                </a>
+            <?php endif; ?>
         </nav>
 
         <div class="sidebar-bottom">
@@ -72,6 +94,10 @@ declare(strict_types=1);
                     'evidencias' => 'Detalle P3 · acceso local',
                     'afirmaciones' => 'Afirmaciones P4 · acceso local',
                     'extractor' => 'Extractor Día 4 · previsualización',
+                    'auditoria' => 'Auditor Día 5 · cobertura de matriz',
+                    'simulacion-a2' => 'A2 · escenario sintético',
+                    'estratega' => 'Estratega R01 · importación revisada',
+                    'reporte-r01' => 'Reporte R01 · impresión local',
                     default => 'Ficha P1 · acceso local',
                 }
             ?></span>

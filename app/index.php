@@ -10,6 +10,10 @@ $modules = [
     'evidencias' => __DIR__ . '/modules/evidencias.php',
     'afirmaciones' => __DIR__ . '/modules/afirmaciones.php',
     'extractor' => __DIR__ . '/modules/extractor.php',
+    'auditoria' => __DIR__ . '/modules/auditoria.php',
+    'simulacion-a2' => __DIR__ . '/modules/simulacion_a2.php',
+    'estratega' => __DIR__ . '/modules/estratega.php',
+    'reporte-r01' => __DIR__ . '/modules/reporte_r01.php',
 ];
 
 if (!is_string($page) || !isset($modules[$page])) {

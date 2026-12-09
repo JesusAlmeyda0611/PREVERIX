@@ -214,7 +214,7 @@ El trabajo exclusivo del Día 3 abarca T-001, T-002, T-005 a T-016 y las tareas 
 - [ ] T-022
 
 - **Nombre:** Implementar el servidor MCP Python de solo lectura.
-- **Descripción:** Exponer exclusivamente consultas predefinidas `buscar_cargos` y `ver_afirmaciones`, sin operaciones de escritura ni SQL arbitrario.
+- **Descripción:** Exponer consultas predefinidas `buscar_cargos`, `ver_afirmaciones`, `ver_vacios` y `ver_expediente`, sin operaciones de escritura ni SQL arbitrario.
 - **Requisitos relacionados:** R-14, R-17, R-18.
 - **Invariantes relacionados:** INV-1, INV-5.
 - **Dependencias:** T-013, T-015.
@@ -240,14 +240,14 @@ El trabajo exclusivo del Día 3 abarca T-001, T-002, T-005 a T-016 y las tareas 
 
 ## FASE 6. Auditor y agente estratega
 
-- [ ] T-025
+- [x] T-025
 
 - **Nombre:** Implementar el contrato de entrada y salida del auditor.
-- **Descripción:** Comparar celdas aplicables con afirmaciones asociadas y producir vacíos, tareas correctivas y estado parcial o completo.
+- **Descripción:** Comparar las nueve celdas con afirmaciones no históricas y sus cargos asociados; clasificar los cinco estados oficiales y producir motivos/tareas correctivas sin IA.
 - **Requisitos relacionados:** R-05, R-08, R-13.
 - **Invariantes relacionados:** INV-5.
 - **Dependencias:** T-013, T-015.
-- **Criterio de finalización verificable:** Solo las celdas aplicables sin afirmación aparecen como vacíos; nunca se declara cobertura exhaustiva.
+- **Criterio de finalización verificable:** Las nueve celdas se clasifican con los estados del Documento 5; solo las celdas aplicables con `Sin evidencia`, `Solo sugerida` o `Evidencia parcial` aparecen como vacíos; las asociaciones de celda/cargo/naturaleza se validan y nunca se declara cobertura exhaustiva.
 
 - [ ] T-026
 
@@ -503,7 +503,7 @@ Las tareas de esta fase se evalúan individualmente contra sus criterios verific
 - [ ] T-053
 
 - **Nombre:** Implementar servidor MCP de solo lectura.
-- **Descripción:** Implementar servidor Python con cuenta separada de `root` y PHP, privilegio SELECT y únicamente las herramientas `buscar_cargos` y `ver_afirmaciones`.
+- **Descripción:** Implementar servidor Python con cuenta separada de `root` y PHP, privilegio SELECT y únicamente las herramientas `buscar_cargos`, `ver_afirmaciones`, `ver_vacios` y `ver_expediente`.
 - **Requisitos relacionados:** R-14, R-17, R-18.
 - **Invariantes relacionados:** INV-1, INV-5, INV-8.
 - **Dependencias:** T-048.
@@ -536,6 +536,53 @@ Las tareas de esta fase se evalúan individualmente contra sus criterios verific
 - **Dependencias:** T-039, T-040, T-048 y T-049.
 - **Criterio de finalización verificable:** Las tres importaciones terminan correctamente en MariaDB 10.4.32; existen 14 tablas, ocho triggers y tres procedimientos; la organización real queda como ID 1, la DEMO canónica como ID 2 sin duplicados; la consulta de P1 devuelve 15 afirmaciones activas con fuente real y cero cargos, personas o vínculos reales para el seed. Se verifican los grants de roles de aplicación/MCP y se detiene la instancia aislada. No acredita la ejecución de migraciones ni el estado de cuentas de la base activa.
 
+## Alcance implementado del Día 5
+
+- [x] T-057
+
+- **Nombre:** Implementar mapa dinámico familia × nivel.
+- **Descripción:** Presentar las nueve celdas existentes con color por estado, conteos de cargos/afirmaciones, selección de expediente real o DEMO y acceso P3 a la evidencia.
+- **Requisitos relacionados:** R-08, R-13.
+- **Invariantes relacionados:** INV-5, INV-8.
+- **Dependencias:** T-025.
+- **Criterio de finalización verificable:** El módulo implementa la matriz 3 × 3 y la navegación la enlaza; los históricos se excluyen y no se mezclan registros de naturaleza distinta. La verificación en navegador con MariaDB queda pendiente porque la conexión local no estuvo disponible.
+
+- [x] T-058
+
+- **Nombre:** Probar estados y separación del auditor.
+- **Descripción:** Añadir pruebas aisladas con SQLite en memoria para los cinco estados, el cierre obligatorio, tareas D0, exclusión histórica y aislamiento real/DEMO.
+- **Requisitos relacionados:** R-08, R-13.
+- **Invariantes relacionados:** INV-1, INV-5, INV-8.
+- **Dependencias:** T-025, T-057.
+- **Criterio de finalización verificable:** `tests/php/auditor_vacios_test.php` valida los casos y no se conecta a MariaDB. La interacción visual en navegador y la evaluación de resultados parciales por falta de acceso/presupuesto no forman parte de esta prueba ni del alcance implementado.
+
+- [x] T-059
+
+- **Nombre:** Verificar el mapa en navegador con la base local.
+- **Descripción:** Iniciar el entorno local, cargar `page=auditoria`, revisar los nueve estados/conteos y abrir una evidencia P3 desde una celda con cargo.
+- **Requisitos relacionados:** R-08, R-13.
+- **Invariantes relacionados:** INV-5, INV-8.
+- **Dependencias:** T-057.
+- **Criterio de finalización verificable:** La matriz renderiza con datos de un expediente, mantiene las etiquetas DEMO y los enlaces P3 corresponden a la organización seleccionada. El usuario confirmó previamente la visualización de nueve celdas, motivos y tareas, la selección de celdas y el aislamiento REAL/DEMO; no se repitió esta comprobación.
+
+- [x] T-060
+
+- **Nombre:** Añadir herramientas MCP de auditoría y expediente.
+- **Descripción:** Implementar `ver_vacios` y `ver_expediente` para un expediente seleccionado, reutilizando la cuenta de solo lectura y sin sintetizar evidencia ni acciones.
+- **Requisitos relacionados:** R-07, R-08, R-13, R-14, R-17, R-18.
+- **Invariantes relacionados:** INV-1, INV-5, INV-8.
+- **Dependencias:** T-022, T-023, T-025, T-057, T-058.
+- **Criterio de finalización verificable:** `ver_vacios` reproduce estados y tareas D0 de `AuditorVacios.php`, excluye históricos y separa REAL/DEMO; `ver_expediente` devuelve las acciones base o las del plan aceptado más reciente. Las pruebas Python comprueban paridad, frase de cierre y grants SELECT-only. Las migraciones de permisos quedan preparadas para ejecución administrativa, pero no se aplican durante esta tarea.
+
+- [x] T-061
+
+- **Nombre:** Implementar estratega R01 por Ruta B.
+- **Descripción:** Importar el JSON propuesto desde Copilot, validar determinísticamente su contrato, hitos, citas, asociación a evidencia, vigencia, naturaleza y vacíos, permitir previsualización y aceptación humana, persistir las acciones como `Pendiente` en una transacción y presentar un reporte R01 imprimible.
+- **Requisitos relacionados:** R-14, R-16, R-17, R-18.
+- **Invariantes relacionados:** INV-1, INV-5, INV-6, INV-7, INV-8.
+- **Dependencias:** T-057, T-060.
+- **Criterio de finalización verificable:** El prompt documenta el contrato del Documento 5 y sus límites; el agente MCP no escribe; PHP rechaza evidencia histórica, referencias ajenas, estados y naturalezas incompatibles, vacíos distintos y acciones no verificables. La aceptación confirmada guarda el plan y sus acciones atómicamente como `Pendiente`. Las pruebas cubren validación positiva/negativa, persistencia y rollback. Evidencia de cierre: 8 pruebas PHP y 15 Python superadas; una consulta SELECT confirmó el plan #1 aceptado y seis acciones `Pendiente`; `docs/reporte-r01.pdf` contiene el reporte imprimible. La ejecución del workflow n8n no pertenece a T-061 y sigue pendiente de evidencia en A5.
+
 ## Matriz de cobertura de requisitos
 
 | Requisito | Tareas principales |
@@ -546,28 +593,28 @@ Las tareas de esta fase se evalúan individualmente contra sus criterios verific
 | R-04 | T-008, T-012, T-013, T-040, T-042, T-043, T-047, T-048, T-049, T-052 |
 | R-05 | T-005, T-006, T-013, T-025, T-036, T-039, T-040 |
 | R-06 | T-007, T-008, T-012, T-039, T-040, T-042 |
-| R-07 | T-010, T-023, T-035, T-039, T-040, T-042, T-043 |
-| R-08 | T-025, T-036 |
+| R-07 | T-010, T-023, T-035, T-039, T-040, T-042, T-043, T-060 |
+| R-08 | T-025, T-036, T-060 |
 | R-09 | T-011, T-016, T-038, T-042, T-044, T-056 |
 | R-10 | T-005, T-006, T-011, T-016, T-030 |
 | R-11 | T-008, T-013, T-015, T-036, T-039, T-042, T-043 |
 | R-12 | T-009, T-013, T-034, T-039, T-042, T-043, T-056 |
-| R-13 | T-024, T-025, T-026 |
-| R-14 | T-005, T-006, T-013, T-027, T-028, T-029 |
+| R-13 | T-024, T-025, T-026, T-060 |
+| R-14 | T-005, T-006, T-013, T-027, T-028, T-029, T-060, T-061 |
 | R-15 | T-017, T-018, T-019, T-020, T-036, T-047, T-048, T-049, T-050, T-051, T-052, T-054, T-056 |
-| R-16 | T-024, T-028, T-040 |
-| R-17 | T-015, T-022, T-023, T-028, T-042 |
-| R-18 | T-005, T-006, T-013, T-022, T-027, T-029 |
+| R-16 | T-024, T-028, T-040, T-061 |
+| R-17 | T-015, T-022, T-023, T-028, T-042, T-060, T-061 |
+| R-18 | T-005, T-006, T-013, T-022, T-027, T-029, T-060, T-061 |
 
 ## Matriz de cobertura de invariantes
 
 | Invariante | Tareas principales |
 |---|---|
-| INV-1 | T-005, T-006, T-012, T-013, T-020, T-032, T-039, T-043 |
+| INV-1 | T-005, T-006, T-012, T-013, T-020, T-032, T-039, T-043, T-061 |
 | INV-2 | T-005, T-014, T-015, T-032, T-039, T-042, T-043 |
 | INV-3 | T-005, T-006, T-014, T-033, T-032, T-039, T-043 |
 | INV-4 | T-005, T-007, T-012, T-033, T-032, T-039, T-043 |
-| INV-5 | T-007, T-008, T-013, T-019, T-025, T-028, T-032, T-039, T-043 |
-| INV-6 | T-009, T-013, T-034, T-032, T-039, T-043 |
-| INV-7 | T-003, T-017, T-018, T-021, T-032 |
-| INV-8 | T-004, T-010, T-023, T-030, T-035, T-032, T-039, T-040, T-043 |
+| INV-5 | T-007, T-008, T-013, T-019, T-025, T-028, T-032, T-039, T-043, T-061 |
+| INV-6 | T-009, T-013, T-034, T-032, T-039, T-043, T-061 |
+| INV-7 | T-003, T-017, T-018, T-021, T-032, T-061 |
+| INV-8 | T-004, T-010, T-023, T-030, T-035, T-032, T-039, T-040, T-043, T-061 |

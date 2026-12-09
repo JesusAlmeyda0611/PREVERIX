@@ -10,7 +10,7 @@ Su función se limita a identificar y estructurar información. No verifica la v
 
 - Versión: 2.0
 - Fecha: 7 de diciembre de 2026
-- Responsable: Almeyda Chico Jesús
+- Responsable: Almeyda Chico Jesús Jean Piere
 - Estado: Segunda versión para revisión y pruebas.
 
 ## Entradas

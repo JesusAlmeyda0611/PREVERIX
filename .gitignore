@@ -24,6 +24,7 @@ credentials/
 *.local.*
 config.local.*
 local.settings.*
+/n8n/flujo_auditoria.json
 /app/config.php
 /app/*.local
 /app/*.local.*

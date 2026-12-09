@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-function loadLocalEnvironment(string $path): void
+function loadLocalEnvironment(string $path, array $overrideKeys = []): void
 {
     if (!is_file($path)) {
         return;
@@ -51,7 +51,7 @@ function loadLocalEnvironment(string $path): void
             throw new RuntimeException('El archivo de configuración local tiene un formato no válido.');
         }
 
-        if (getenv($name) === false) {
+        if (getenv($name) === false || in_array($name, $overrideKeys, true)) {
             putenv($name . '=' . $value);
         }
     }

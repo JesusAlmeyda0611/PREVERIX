@@ -9,29 +9,42 @@ preverix-AlmeydaChico/
 ├─ database/
 │  ├─ schema.sql
 │  ├─ seed.sql
-│  ├─ migracion_dia4.sql
-│  └─ fuentes_dia4.sql
+│  ├─ migracion_dia4_*.sql
+│  ├─ fuentes_dia4.sql
+│  ├─ seed_dia5_demo.sql
+│  └─ migracion_dia5_*.sql
 ├─ app/
 │  ├─ config.example.php
 │  ├─ config.php                 # local, excluido de Git
 │  ├─ index.php
 │  ├─ config/
 │  │  └─ database.php
+│  ├─ api/
+│  │  ├─ auditoria.php
+│  │  └─ informe.php
 │  ├─ includes/
-│  │  ├─ bootstrap.php
-│  │  ├─ header.php
-│  │  └─ footer.php
 │  ├─ modules/
 │  │  ├─ expediente.php
 │  │  ├─ directorio.php
 │  │  ├─ evidencias.php
 │  │  ├─ afirmaciones.php
-│  │  └─ extractor.php              # pendiente de implementación
-│  ├─ services/                     # adaptador Gemini y verificador; pendientes
+│  │  ├─ extractor.php
+│  │  ├─ auditoria.php
+│  │  ├─ simulacion_a2.php
+│  │  ├─ estratega.php
+│  │  └─ reporte_r01.php
+│  ├─ services/
+│  │  ├─ AuditorVacios.php
+│  │  ├─ A2Simulation.php
+│  │  ├─ R01PlanValidator.php
+│  │  └─ R01PlanPersistence.php
 │  └─ assets/
 │     ├─ css/app.css
 │     ├─ js/app.js
 │     └─ img/.gitkeep
+├─ tests/
+│  ├─ php/
+│  └─ python/
 ├─ .kiro/
 │  ├─ steering/
 │  │  ├─ product.md
@@ -42,21 +55,24 @@ preverix-AlmeydaChico/
 │     ├─ requirements.md
 │     ├─ design.md
 │     └─ tasks.md
-└─ docs/
-   ├─ D0.pdf
-   ├─ validacion.md
-   ├─ bitacora-dia3.md
-   ├─ pruebas-dia4.md               # pendiente de ejecución
-   ├─ bitacora-dia4.md              # pendiente de completar
-   └─ adr/
-      ├─ ADR-001-validacion-fuentes.md
-      ├─ ADR-002-historial-versiones.md
-      └─ ADR-003-clasificacion-fuentes.md
+├─ docs/
+│  ├─ D0.pdf
+│  ├─ validacion.md
+│  ├─ bitacora-dia3.md
+│  ├─ pruebas-dia4.md
+│  ├─ bitacora-dia4.md
+│  ├─ pruebas-dia5.md
+│  ├─ bitacora-dia5.md
+│  ├─ reporte-r01.pdf
+│  └─ adr/
 ├─ prompts/
-│  └─ extractor_v1.md               # lo redacta el estudiante
+│  ├─ extractor_v1.md
+│  ├─ extractor_v2.md
+│  ├─ estratega_v1.md
+│  └─ estratega_v1.1.md
 ├─ mcp/
-│  ├─ servidor.py                   # pendiente de implementación
-│  └─ README.md                     # pendiente de implementación
+│  ├─ server.py
+│  └─ README.md
 └─ .env.example                     # plantilla sin secretos
 ```
 
@@ -74,8 +90,9 @@ preverix-AlmeydaChico/
 - `validacion.md`: trazabilidad, correcciones a GitHub Copilot y registro de uso de IA.
 - `.gitignore`: debe excluir `.env` y otros secretos; el repositorio no contiene claves de API.
 
-P1, P2, P3 y P4 están implementadas para el Día 3. Las integraciones de Gemini, MCP y n8n permanecen fuera de esta etapa.
-La pantalla de extracción del Día 4 amplía el componente Extractor con IA. Su preparación documental y migración SQL no implican que Gemini o MCP ya estén implementados.
+La estructura de referencia del Documento 5 nombra `mcp/servidor.py`; el servidor existente se conserva como `mcp/server.py` para no renombrar un archivo funcional. El export local `n8n/flujo_auditoria.json` está excluido de Git; `n8n/flujo_auditoria.github.json` es la copia saneada destinada al repositorio. La copia no demuestra que el workflow activo se haya ejecutado. El reporte exportado `docs/reporte-r01.pdf` sí existe.
+
+P1–P4 y el Extractor, Auditor, mapa y estratega R01 están implementados. El módulo MCP expone cuatro herramientas de solo lectura. El reporte R01 y la validación/persistencia del plan están en sus módulos y servicios PHP. La integración con n8n permanece como flujo externo pendiente de evidencia.
 
 ## Convenciones de nombres de archivos
 

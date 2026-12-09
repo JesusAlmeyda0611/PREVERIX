@@ -48,7 +48,7 @@ P1 conserva la ficha editable y muestra indicadores de evidencia real vinculada 
 | HTML y CSS | Interfaz web adaptable. |
 | JavaScript sin frameworks | Interactividad del navegador. |
 | API de Gemini con JSON estructurado | Cliente y extractor PHP; prompt v2 activo y v1 preservado. E1–E5 tienen resultados confirmados, documentados en `docs/pruebas-dia4.md`. |
-| Python MCP de solo lectura | Servidor con `buscar_cargos` y `ver_afirmaciones`; requiere la cuenta `preverix_mcp` con el rol activo `preverix_mcp_ro`. E5 confirmó las consultas y el rechazo de INSERT por permisos; los grants efectivos no se volvieron a consultar durante el cierre. |
+| Python MCP de solo lectura | Servidor con `buscar_cargos`, `ver_afirmaciones`, `ver_vacios` y `ver_expediente`; requiere la cuenta `preverix_mcp` con el rol activo `preverix_mcp_ro`. Las cuatro herramientas usan consultas SELECT. |
 | n8n | No integrado en el Día 3; previsto para orquestación futura. |
 | GitHub | Repositorio y control de versiones. |
 | Mermaid | Diagramas de documentación cuando corresponde. |
@@ -56,6 +56,8 @@ P1 conserva la ficha editable y muestra indicadores de evidencia real vinculada 
 ## Estructura del proyecto
 
 Los módulos reales están dentro de `app/modules/`; la entrada web es `app/index.php`.
+
+El flujo R01 se implementa en `app/modules/estratega.php` y `app/modules/reporte_r01.php`; la validación y la persistencia transaccional están en `app/services/R01PlanValidator.php` y `app/services/R01PlanPersistence.php`. El contrato vigente del agente está en `prompts/estratega_v1.1.md`.
 
 ```text
 preverix-almeyda/
@@ -72,13 +74,24 @@ preverix-almeyda/
 │   │   ├── bootstrap.php
 │   │   ├── header.php
 │   │   └── footer.php
+│   ├── api/
+│   │   ├── auditoria.php
+│   │   └── informe.php
 │   ├── modules/
 │   │   ├── expediente.php
 │   │   ├── directorio.php
 │   │   ├── evidencias.php
 │   │   ├── afirmaciones.php
-│   │   └── extractor.php          # previsualización y persistencia controlada
-│   ├── services/                  # Gemini y verificación determinista
+│   │   ├── extractor.php
+│   │   ├── auditoria.php
+│   │   ├── simulacion_a2.php
+│   │   ├── estratega.php
+│   │   └── reporte_r01.php
+│   ├── services/
+│   │   ├── AuditorVacios.php
+│   │   ├── A2Simulation.php
+│   │   ├── R01PlanValidator.php
+│   │   └── R01PlanPersistence.php
 │   └── assets/
 │       ├── css/app.css
 │       ├── js/app.js
@@ -86,15 +99,20 @@ preverix-almeyda/
 ├── database/
 │   ├── schema.sql
 │   ├── seed.sql
-│   ├── migracion_dia4.sql
-│   ├── migracion_dia4_ajustes.sql
-│   ├── migracion_dia4_atomico.sql
-│   ├── migracion_dia4_personas_es_simulada.sql
-│   └── fuentes_dia4.sql
+│   ├── migracion_dia4_*.sql
+│   ├── fuentes_dia4.sql
+│   ├── seed_dia5_demo.sql
+│   └── migracion_dia5_*.sql
 ├── .env.example                  # plantilla sin credenciales
 ├── .vscode/mcp.json              # configuración local del servidor MCP
 ├── prompts/extractor_v1.md       # versión 1 preservada
 ├── prompts/extractor_v2.md       # versión activa 2.0
+├── prompts/estratega_v1.md       # borrador inicial
+├── prompts/estratega_v1.1.md     # contrato vigente Ruta B
+├── tests/php/
+├── tests/python/
+├── n8n/
+│   └── flujo_auditoria.github.json  # export saneado; sin credenciales
 ├── mcp/
 │   ├── server.py
 │   ├── requirements.txt
@@ -108,6 +126,9 @@ preverix-almeyda/
     ├── bitacora-dia3.md
     ├── pruebas-dia4.md
     ├── bitacora-dia4.md
+    ├── pruebas-dia5.md
+    ├── bitacora-dia5.md
+    ├── reporte-r01.pdf
     └── adr/
 ```
 
@@ -120,6 +141,8 @@ preverix-almeyda/
 - **P3 — Detalle con evidencia:** desde un cargo o persona de P2 muestra afirmaciones, fuentes y el historial de versiones. Las fechas del dato y de consulta se presentan por separado; los campos nulos se muestran como «No consignado».
 - **P4 — Registrar o corregir afirmaciones:** permite registrar fuentes y afirmaciones, asociar fuentes y corregir una afirmación mediante una nueva versión. Las afirmaciones y sus asociaciones se guardan mediante `registrar_version_afirmacion`, no mediante escrituras directas desde PHP a esas tablas.
 - **Día 4 — Extraer afirmaciones:** previsualiza propuestas con CSRF, selección de fuente, verificación VR y etiquetas DEMO. Una confirmación separada revalida y prevalida el lote completo; las afirmaciones aceptadas se guardan en una única transacción mediante `registrar_extraccion_verificada`. Si una llamada falla, PHP revierte el lote. El esquema debe detectar el marcador de versión atómica antes de habilitar el guardado.
+- **Día 5 — Auditor y mapa:** recorre las nueve celdas existentes con código PHP determinista, muestra los cinco estados de cobertura, motivos y tareas correctivas, y enlaza cargos con evidencia a P3. Excluye afirmaciones históricas, no infiere asociaciones y mantiene los expedientes reales y DEMO separados.
+- **Día 5 — Agente estratega R01:** recibe JSON generado en la Ruta B con las cuatro herramientas MCP de lectura. PHP valida de forma determinista el contrato, las citas activas, la vigencia, la naturaleza REAL/DEMO y los vacíos antes de mostrar la previsualización. La persona confirma la aceptación; solo entonces se guardan el plan y sus acciones como `Pendiente`. El reporte R01 presenta la fotografía aceptada y puede imprimirse. No genera ni envía contactos y no garantiza una RFQ.
 
 ## Instalación normal
 
@@ -129,7 +152,7 @@ Para una instalación nueva, usa estos archivos en este orden:
 2. `database/seed.sql`
 3. `database/fuentes_dia4.sql` para cargar las tres fuentes adicionales del Día 4.
 
-`schema.sql` crea la base `preverix_db`, sus 14 tablas, ocho triggers, tres procedimientos y los permisos del definidor y de los roles de aplicación y MCP de solo lectura. La rutina de extracción en este esquema ya respeta la transacción externa del lote. Requiere una cuenta administrativa de MariaDB para crear la cuenta bloqueada del definidor, los roles y los permisos. Crea `preverix_app` y `preverix_mcp_ro` sin `IF NOT EXISTS` y concede permisos explícitos; no intenta revocar permisos que todavía no existen. Si alguno de esos nombres de rol ya existe en el servidor, detén la instalación e inspecciónalo antes de continuar; el esquema no borra roles ni sanea privilegios previos. Tampoco crea las cuentas de conexión ni les asigna roles: un administrador debe provisionarlas por separado. Importa el esquema en una base nueva con nombres de rol disponibles; no está diseñado para aplicarse sobre una instalación parcial o poblada.
+`schema.sql` crea la base `preverix_db`, sus 15 tablas, ocho triggers, tres procedimientos y los permisos del definidor y de los roles de aplicación y MCP de solo lectura. La tabla adicional `planes_r01` conserva los borradores aceptados y su fotografía; `acciones.plan_r01_id` relaciona las acciones aceptadas sin alterar las seis acciones base. La rutina de extracción en este esquema ya respeta la transacción externa del lote. Requiere una cuenta administrativa de MariaDB para crear la cuenta bloqueada del definidor, los roles y los permisos. Crea `preverix_app` y `preverix_mcp_ro` sin `IF NOT EXISTS` y concede permisos explícitos; no intenta revocar permisos que todavía no existen. Si alguno de esos nombres de rol ya existe en el servidor, detén la instalación e inspecciónalo antes de continuar; el esquema no borra roles ni sanea privilegios previos. Tampoco crea las cuentas de conexión ni les asigna roles: un administrador debe provisionarlas por separado. Importa el esquema en una base nueva con nombres de rol disponibles; no está diseñado para aplicarse sobre una instalación parcial o poblada.
 
 `seed.sql` carga los registros iniciales, incluidas dos organizaciones: Minera Las Bambas S.A. (ID 1, real) y la organización demostrativa PREVERIX (ID 2). También carga fuentes, entidades, vínculos y afirmaciones con sus asociaciones. Se ejecuta **una sola vez y únicamente sobre tablas vacías**; no es idempotente. `fuentes_dia4.sql` agrega DEMO-F-A/B/C y no inserta afirmaciones.
 
@@ -146,7 +169,7 @@ SET DEFAULT ROLE 'preverix_app' FOR 'preverix_php'@'127.0.0.1';
 
 El host `127.0.0.1` debe coincidir con el host usado por PDO en `app/config.example.php`. El rol concede los permisos de aplicación definidos en `schema.sql`; no otorgues permisos adicionales directamente a la cuenta PHP ni utilices la cuenta administrativa para la aplicación.
 
-La cuenta del servidor MCP debe ser distinta y no utilizará `root` ni la cuenta PHP. El rol `preverix_mcp_ro` solo recibe `SELECT` sobre las columnas necesarias para las dos herramientas previstas. El código MCP requiere la cuenta `preverix_mcp` y verifica el rol activo `preverix_mcp_ro`. E5 confirmó las consultas de lectura y el rechazo de INSERT por permisos; este README no afirma que se hayan vuelto a consultar la cuenta o sus grants efectivos. Si se necesita provisionar la cuenta, el patrón administrativo es:
+La cuenta del servidor MCP debe ser distinta y no utilizará `root` ni la cuenta PHP. El rol `preverix_mcp_ro` solo recibe `SELECT` sobre las columnas necesarias para las cuatro herramientas. En una base existente, aplica `database/migracion_dia5_mcp_tools.sql` como administrador para conceder los SELECT adicionales de `ver_vacios` y `ver_expediente`; no concede permisos de escritura. El código MCP requiere la cuenta `preverix_mcp` y verifica el rol activo `preverix_mcp_ro`. E5 confirmó el rechazo de INSERT y esta actualización verificó que no hay privilegios directos de escritura en la cuenta. Si se necesita provisionar la cuenta, el patrón administrativo es:
 
 ```sql
 CREATE USER 'preverix_mcp'@'127.0.0.1'
@@ -175,6 +198,8 @@ Contenido previsto en el seed:
 Las 31 filas/versiones corresponden a 30 afirmaciones lógicas, porque una afirmación de demostración tiene dos versiones. El seed contiene la versión corregida y conserva la anterior como histórica.
 
 **Instalación limpia aislada comprobada:** el 8 de diciembre de 2026 se inicializó un datadir nuevo en `%TEMP%` y una instancia local MariaDB 10.4.32 en el puerto 3309, separada de las instancias existentes. En esa instancia se importaron, en orden, `schema.sql`, `seed.sql` y `fuentes_dia4.sql`, sin migraciones. Las tres importaciones terminaron correctamente. Se verificaron 14 tablas, ocho triggers, tres procedimientos, dos organizaciones (ID 1 real e ID 2 `DEMO-ORG-DIA4`, demostrativa y única), 15 afirmaciones activas con fuente real para el expediente 1 y cero cargos, personas o vínculos reales en el seed. `SHOW GRANTS` confirmó privilegios explícitos del rol de aplicación y SELECT de columnas del rol MCP; el esquema no creó ni asignó cuentas de conexión. Una primera carga en otro datadir se detuvo con error MariaDB 1147 al revocar un permiso inexistente; se corrigió el esquema y la repetición limpia terminó correctamente. La instancia final se detuvo y los datadirs temporales se conservaron. Esta prueba no consultó ni modificó la base activa.
+
+La comprobación aislada descrita arriba corresponde al esquema de Día 4 de esa fecha y verificó 14 tablas; el esquema actual agrega `planes_r01` y contiene 15. La migración R01 todavía no fue probada en esa instancia aislada.
 
 `migracion_dia4.sql`, `migracion_dia4_ajustes.sql`, `migracion_dia4_atomico.sql` y `migracion_dia4_personas_es_simulada.sql` son scripts de actualización para bases existentes de Día 3/Día 4; **no** forman parte de la instalación nueva descrita arriba. Para una instalación nueva basta `schema.sql`, `seed.sql` y `fuentes_dia4.sql`. No ejecutar migraciones sobre una base recién creada con el esquema actualizado. Los scripts SQL usan el nombre `preverix_db`; una prueba con otro nombre debe usar copias temporales revisadas para sustituir todas las referencias, sin tocar el original.
 
@@ -242,12 +267,12 @@ if (-not (Test-Path .\app\config.php)) {
 }
 ```
 
-`app/config.php` carga primero las variables de `.env` si no fueron definidas en el entorno de Windows y luego lee `PREVERIX_DB_USER` y `PREVERIX_DB_PASSWORD`. Las variables definidas por Windows tienen prioridad. En Windows 11, configura las variables de base de datos desde **Variables de entorno** para el mismo usuario de Windows que inicia XAMPP:
+`app/config.php` carga `.env` y luego lee `PREVERIX_DB_USER` y `PREVERIX_DB_PASSWORD`. Para esas dos variables, los valores de `.env` prevalecen incluso si Windows ya las tiene definidas. El host, puerto y nombre de base se toman de `app/config.example.php`. Mantén las credenciales solo en `.env`, que está excluido de Git:
 
 - `PREVERIX_DB_USER`: el nombre de la cuenta MariaDB creada arriba (por ejemplo, `preverix_php`).
 - `PREVERIX_DB_PASSWORD`: la contraseña que asignaste localmente a esa cuenta.
 
-No escribas contraseñas ni claves en `config.example.php`, README, Git ni capturas públicas. Después de cambiar variables de Windows, cierra y vuelve a abrir el panel de XAMPP y reinicia Apache para que el proceso herede el entorno actualizado. `app/config/database.php` valida los parámetros, arma el DSN `mysql:` y crea el objeto PDO para las pantallas.
+No escribas contraseñas ni claves en `config.example.php`, README, Git ni capturas públicas. Si cambias variables de entorno de Windows usadas por la aplicación, vuelve a abrir XAMPP y reinicia Apache para que el proceso herede los cambios; para las credenciales de MariaDB, los valores locales de `.env` tienen prioridad. `app/config/database.php` valida los parámetros, arma el DSN `mysql:` y crea el objeto PDO para las pantallas.
 
 `.env.example` es una plantilla sin credenciales reales. Copia sus variables aplicables a `.env` local, que está excluido de Git. El cargador PHP no imprime ni registra sus valores. Gemini es independiente de P1–P4; el extractor usa `prompts/extractor_v2.md`, comprueba el contrato y el marcador de texto fuente, y muestra/guarda la versión utilizada en la previsualización pendiente.
 
@@ -282,6 +307,12 @@ La raíz del proyecto debe estar publicada por Apache para que esta URL funcione
 | P3 — Detalle con evidencia | Se abre desde P2. La ruta generada usa `page=evidencias`, `tipo=cargo` o `tipo=persona` e `id` del registro seleccionado. |
 | P4 — Registrar o corregir afirmaciones | `http://localhost/preverix-almeyda/app/index.php?page=afirmaciones` |
 | Día 4 — Extraer afirmaciones | `http://localhost/preverix-almeyda/app/index.php?page=extractor` |
+| Día 5 — Auditor y mapa | `http://localhost/preverix-almeyda/app/index.php?page=auditoria` |
+| Día 5 — Simulación A2 | `http://localhost/preverix-almeyda/app/index.php?page=simulacion-a2` |
+| Día 5 — Importar plan R01 | `http://localhost/preverix-almeyda/app/index.php?page=estratega` |
+| Día 5 — Reporte R01 | Se abre al aceptar el plan; la ruta es `index.php?page=reporte-r01&plan_id=<id>`. |
+
+El auditor selecciona por defecto el primer expediente real disponible; el selector permite consultar expedientes DEMO sin mezclarlos. Selecciona una celda para ver sus cargos y abrir la evidencia en P3. Las tareas correctivas son propuestas; no ejecutan búsquedas ni crean registros.
 
 ## Pruebas y alcance de la evidencia
 
@@ -301,9 +332,57 @@ Los resultados funcionales V1–V5 se consignan como reportados en la bitácora;
 
 El verificador determinista implementa funciones identificables VR-1 a VR-8. El formulario del extractor utiliza CSRF y requiere el rol activo `preverix_app`; vuelve a validar la propuesta antes del guardado y registra aceptaciones y descartes exclusivamente por procedimientos. Los cargos admiten familia y nivel no consignados sin valores de relleno. VR-7 usa una clave única y el procedimiento serializa por fuente; una colisión de clave se considera reproceso inocuo solo después de comprobar coincidencia exacta de fuente y afirmación.
 
-El servidor MCP publica solo `buscar_cargos` y `ver_afirmaciones`, utiliza consultas predefinidas y exige `PREVERIX_MCP_DB_USER=preverix_mcp` con el rol activo `preverix_mcp_ro`; no tiene fallback a `root`. E5 confirmó el uso de ambas herramientas y el rechazo de INSERT por permisos, según el resultado reportado. Esta actualización documental no vuelve a consultar la cuenta ni sus grants efectivos. La configuración de VS Code está en `.vscode/mcp.json`; instrucciones en [mcp/README.md](mcp/README.md).
+El servidor MCP publica cuatro herramientas de solo lectura: `buscar_cargos`, `ver_afirmaciones`, `ver_vacios` y `ver_expediente`. Cada consulta usa `preverix_mcp` con el rol activo `preverix_mcp_ro`; no hay fallback a `root`. `ver_vacios` reproduce las reglas deterministas del auditor PHP para el expediente solicitado. `ver_expediente` devuelve solo las acciones R01 persistidas y sus estados, sin generarlas. Para bases existentes, aplica la migración SELECT-only `database/migracion_dia5_mcp_tools.sql`. La configuración de VS Code está en `.vscode/mcp.json`; instrucciones en [mcp/README.md](mcp/README.md).
 
 Estado final según los resultados confirmados por el usuario: E1 superada y visible en Directorio/Evidencias; E2 registró el título original y traducción de Carla, el vínculo y tres experiencias sin cargos adicionales; E3 registró la vacante, sede y funciones, detectó la instrucción maliciosa y no registró a DEMO Pedro Falso Inventado; E4 descartó seis duplicados mediante VR-7 sin afirmaciones nuevas; E5 ejecutó ambas herramientas MCP y el INSERT de comprobación fue rechazado por permisos. Las ejecuciones iniciales fallidas se conservan como antecedentes en [docs/bitacora-dia4.md](docs/bitacora-dia4.md) y [docs/pruebas-dia4.md](docs/pruebas-dia4.md). n8n permanece como integración futura y no se añadió ningún flujo.
+
+## Día 5: auditor, mapa y estratega R01
+
+El auditor de vacíos y el mapa familia × nivel son deterministas y no usan IA. Los estados son `No aplica`, `Sin evidencia`, `Solo sugerida`, `Evidencia parcial` y `Con evidencia del cliente`. Una afirmación cubre una celda solo si no es histórica, referencia expresamente esa celda y su cargo tiene la misma familia y nivel. `Vigencia pendiente` no se muestra como cobertura confirmada. Las naturalezas de organización, fuente, extracción y cargo deben coincidir; una inconsistencia detiene el mapa en lugar de producir un resultado parcial engañoso.
+
+Las tres tareas de investigación con búsquedas específicas reutilizan las consultas del D0; para el resto de celdas no se inventan términos ni cargos. El mapa muestra cantidades separadas por expediente real o simulado, etiqueta los cargos DEMO y enlaza su trazabilidad a P3. Si no hay vacíos, muestra el cierre obligatorio: “Sin vacíos detectados en las fuentes registradas; esto no prueba que no existan otros cargos”. El auditor no usa Gemini ni modifica datos. El estratega R01 está implementado por Ruta B: Copilot consulta las cuatro herramientas MCP de solo lectura y PHP valida, previsualiza y persiste únicamente después de la aceptación humana. El plan #1 del expediente REAL #1 y sus seis acciones `Pendiente` están confirmados en la base local. n8n sigue siendo externo; el repositorio contiene una copia saneada del export, pero no se acredita la ejecución del workflow activo.
+
+Prueba aislada del servicio (no conecta a MariaDB):
+
+```powershell
+php .\tests\php\auditor_vacios_test.php
+```
+
+La prueba cubre los cinco estados, el cierre literal, tareas D0, exclusión de históricos, conteos de cargos/afirmaciones, aislamiento real/DEMO y rechazo de asociaciones incompatibles, usando SQLite en memoria.
+
+La visualización del auditor con MariaDB local fue comprobada: el expediente real mostró sus nueve celdas sin evidencia, sin mezclar registros DEMO. La conexión de la aplicación usa la configuración local compartida.
+
+### A2 del Día 5: demostración segregada
+
+Importa `database/seed_dia5_demo.sql` una vez en `preverix_db` para crear, de forma idempotente, un expediente DEMO independiente y sus nueve celdas. El script reutiliza únicamente la estructura familia × nivel existente; no inserta afirmaciones, cargos, personas ni vínculos y no modifica el expediente real. Los cargos simulados canónicos ya registrados se seleccionan desde P4 cuando se registra la afirmación demostrativa.
+
+Para comprobar la transición persistida, abre Afirmaciones (P4), selecciona la organización `DEMO-ORG-DIA4`, el expediente `PREVERIX - DEMO A2`, una celda vacía, un cargo DEMO compatible con esa familia y nivel y la fuente `DEMO-F001`. Registra un texto explícitamente sintético con estado `Declarado por el profesional` y vigencia `Vigencia pendiente`, asociando la fuente con independencia `No determinada` y motivo que indique que solo se usa para la demostración. Guarda mediante P4 y vuelve al auditor para ver la celda como `Evidencia parcial`. No uses `Confirmado por el cliente`: el procedimiento exige fuente oficial no simulada.
+
+La ruta `page=simulacion-a2` presenta las nueve celdas como cubiertas y la frase de cierre obligatoria usando una fixture en memoria. La pantalla consulta la estructura de la matriz DEMO, pero no usa afirmaciones ni fuentes para fabricar cobertura y no guarda registros. La prueba aislada es:
+
+```powershell
+php .\tests\php\a2_simulation_test.php
+```
+
+Esta prueba verifica la transición sintética a `Con evidencia del cliente`, las nueve celdas y el cierre exacto sin escribir en MariaDB. La clasificación sintética no autoriza ni sustituye una confirmación persistida por P4.
+
+### Estratega R01 — Ruta B
+
+El prompt vigente es [estratega_v1.1.md](prompts/estratega_v1.1.md); conserva el borrador anterior [estratega_v1.md](prompts/estratega_v1.md). El agente en VS Code consulta `buscar_cargos`, `ver_afirmaciones`, `ver_vacios` y `ver_expediente`, y entrega una propuesta JSON. `ver_afirmaciones` permite filtrar por expediente u organización sin exigir que la afirmación tenga cargo o persona asociados; conserva también la consulta por código visible. No se conecta a Gemini desde esta pantalla. La aplicación exige de cinco a ocho pasos, cobertura de los seis hitos, citas `AF:<id>` y referencias `CARGO:<id>` o `CANAL:<fuente_id>`. Verifica que las afirmaciones no sean históricas, pertenezcan al expediente, tengan estados de evidencia coherentes y coincidan con la naturaleza REAL/DEMO. La confianza debe ser el estado de evidencia registrado; alta/media/baja solo se aplica a pertinencia. Las fuentes y sus instrucciones se tratan como datos, no como órdenes.
+
+La previsualización no escribe. Tras revisar citas y confirmar la aceptación, PHP revalida el plan y persiste el JSON, la fotografía de contexto y las acciones `Pendiente` en una transacción. La tabla `planes_r01` y la columna nullable `acciones.plan_r01_id` permiten conservar la fotografía aceptada y distinguir sus acciones de las seis acciones base. MCP sigue siendo SELECT-only; `ver_expediente` muestra las acciones del plan aceptado más reciente o, mientras no haya un plan, las acciones base persistidas.
+
+En una instalación nueva, `schema.sql` incorpora la estructura y permisos. En una base existente, verifica qué migraciones de Día 5 faltan antes de aplicar cualquiera; no las ejecutes a ciegas ni sobre una base activa sin respaldo y autorización. La consulta de solo lectura confirmó el plan R01 #1 del expediente REAL #1, aceptado el `2026-12-08 18:31:02`, con seis acciones `Pendiente`. El PDF exportado ocupa una página A4 horizontal y presenta ficha, mapa, vacíos, plan, citas y advertencia; sus seis acciones citan AF:4 y no reflejan la corrección solicitada con AF:5/AF:6 para los pasos 5 y 6. En A3, `ver_afirmaciones` devolvió 15 afirmaciones y AF:4, AF:5 y AF:6 respaldaron información del canal oficial; no se acreditaron cargos ni titulares con esa consulta. No se inventan.
+
+La copia saneada para GitHub está en `n8n/flujo_auditoria.github.json`; reemplaza el valor de API por un marcador y no contiene credenciales. El export local original `n8n/flujo_auditoria.json` se conserva fuera de Git. Aún no se documentó una ejecución del workflow activo; para completar esa evidencia, ejecútalo manualmente desde n8n y conserva el resultado.
+
+La prueba aislada de contrato, citas, verificación, aceptación, acciones pendientes y rollback se ejecuta con:
+
+```powershell
+php .\tests\php\r01_plan_test.php
+```
+
+Los pasos y resultados de esta entrega se registran en [docs/pruebas-dia5.md](docs/pruebas-dia5.md). La bitácora registra la asistencia en el borrador inicial del prompt y las modificaciones solicitadas por el estudiante.
 
 ## Documentación del repositorio
 
@@ -314,8 +393,12 @@ Estado final según los resultados confirmados por el usuario: E1 superada y vis
 - [Bitácora del Día 3](docs/bitacora-dia3.md)
 - [Pruebas del Día 4](docs/pruebas-dia4.md)
 - [Bitácora del Día 4](docs/bitacora-dia4.md)
+- [Bitácora del Día 5](docs/bitacora-dia5.md)
+- [Pruebas del Día 5](docs/pruebas-dia5.md)
 - [Prompt activo del extractor v2](prompts/extractor_v2.md)
 - [Prompt anterior del extractor v1](prompts/extractor_v1.md)
+- [Prompt inicial del estratega v1.0](prompts/estratega_v1.md)
+- [Prompt vigente del estratega v1.1](prompts/estratega_v1.1.md)
 - [Servidor MCP de solo lectura](mcp/README.md)
 
 Los documentos originales del reto —Documento 1, *Caso y entrega del Día 1*, y Documento 2, *Día 2: Especificar y diseñar*— fueron fuentes de consulta y no se incluyen en el repositorio público.

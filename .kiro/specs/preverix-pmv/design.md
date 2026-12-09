@@ -27,7 +27,7 @@ C4Context
 El usuario comercial utiliza la aplicación para crear expedientes, fuentes y afirmaciones, gestionar el directorio, auditar vacíos y revisar acciones. PREVERIX no garantiza ventas ni interpreta una inferencia como hecho confirmado.
 
 Fuera del alcance quedan búsqueda masiva, redes sociales, generación o envío automático de mensajes, cuentas de varios clientes y pagos.
-P1–P4 son las pantallas previas del Día 3. En el Día 4 se incorpora el servicio de extracción Gemini, el verificador determinista y una pantalla de previsualización, además del servidor MCP de solo lectura. n8n permanece como integración futura; la persistencia del extractor queda detenida hasta resolver los bloqueos descritos en la bitácora.
+P1–P4 son las pantallas previas del Día 3. En el Día 4 se incorpora el servicio de extracción Gemini, el verificador determinista, la pantalla de previsualización y el servidor MCP de solo lectura. La persistencia del extractor usa procedimientos autorizados y una transacción para el lote; n8n permanece como integración futura.
 
 ### 2.2 Diagrama de contenedores
 
@@ -59,7 +59,7 @@ C4Container
 
 En C4, n8n es un sistema externo ubicado fuera del límite PREVERIX; no es un contenedor interno ni se conecta a MySQL. Las relaciones con n8n y las integraciones MCP/Gemini representan arquitectura prevista, no conexiones que se implementen durante el Día 3.
 
-El servidor MCP publica únicamente las herramientas de lectura `buscar_cargos` y `ver_afirmaciones`, con parámetros validados y consultas predefinidas. No acepta SQL arbitrario ni credenciales de `root`.
+El servidor MCP publica únicamente herramientas de lectura con parámetros validados y consultas predefinidas. `ver_afirmaciones` puede filtrar por código visible, expediente u organización; los filtros de expediente y organización incluyen afirmaciones sin cargo ni persona asociados y respetan la naturaleza REAL/DEMO. No acepta SQL arbitrario ni credenciales de `root`.
 
 ### 2.3 Responsabilidades y límites
 
@@ -399,74 +399,34 @@ La migración `database/migracion_dia4_ajustes.sql` permite `NULL` en los campos
 
 El usuario reportó que `database/migracion_dia4_ajustes.sql` fue aplicada y confirmó los resultados E1–E5, documentados en [docs/pruebas-dia4.md](../../../docs/pruebas-dia4.md). Estos resultados no certifican una instalación limpia aislada: durante el cierre documental no se ejecutó SQL ni se consultó MariaDB. El servidor MCP exige la cuenta `preverix_mcp` y el rol activo `preverix_mcp_ro`; E5 confirmó las consultas y el rechazo de INSERT según el resultado reportado, pero no se verificó de nuevo el estado efectivo de la cuenta/grants.
 
-### 4.2 Auditor
+### 4.2 Auditor determinista y mapa familia × nivel
 
-#### Entrada
+`AuditorVacios::audit(PDO, expediente_id)` es código PHP sin IA. Lee el expediente y sus nueve celdas existentes; no crea ni reasigna entidades, afirmaciones ni asociaciones. La salida contiene las nueve celdas con estado de cobertura, cargos únicos, afirmaciones no históricas, motivos y tareas correctivas; `vacios` incluye únicamente las celdas aplicables en `Sin evidencia`, `Solo sugerida` o `Evidencia parcial`.
 
-| Campo | Tipo | Obligatorio | Validación |
-|---|---|---|---|
-| `expediente_id` | entero | Sí | Debe existir |
-| `celdas` | arreglo | Sí | Celda con familia y nivel |
-| `afirmaciones` | arreglo | Sí | Afirmaciones registradas con `afirmacion_id`, `celda_matriz_id` y `cargo_id` opcional |
-| `causa_parcial` | cadena o null | No | Obligatoria si el resultado es parcial |
+Estados:
 
-```json
-{
-  "expediente_id": 201,
-  "celdas": [
-    {
-      "celda_matriz_id": 301,
-      "familia": "Familia funcional demostrativa",
-      "nivel": "Profesional",
-      "aplicable": true,
-      "prioridad": "Media"
-    }
-  ],
-  "afirmaciones": [],
-  "causa_parcial": null
-}
-```
+| Estado | Regla |
+|---|---|
+| `No aplica` | La celda está marcada como no aplicable; no genera vacío. |
+| `Sin evidencia` | Ninguna afirmación no histórica asociada a un cargo de la misma familia y nivel. |
+| `Solo sugerida` | Todas las afirmaciones asociadas están en `Sugerido por PREVERIX` o `Pendiente o en conflicto`. |
+| `Evidencia parcial` | Existe una afirmación declarada por el profesional o reportada por tercero, pero ninguna confirmada/corroborada con vigencia `Vigente con evidencia`. Otros estados no confirmatorios tampoco se presentan como evidencia del cliente. |
+| `Con evidencia del cliente` | Existe `Confirmado por el cliente` o `Corroborado por fuentes independientes` con vigencia `Vigente con evidencia`. |
 
-#### Salida
+Validaciones y límites:
 
-| Campo | Tipo | Obligatorio | Validación |
-|---|---|---|---|
-| `expediente_id` | entero | Sí | Coincide con la entrada |
-| `vacios` | arreglo | Sí | Solo celdas aplicables sin afirmación |
-| `vacios[].celda_matriz_id` | entero | Sí | Debe existir |
-| `vacios[].motivo` | cadena | Sí | Explica la ausencia observada |
-| `vacios[].tarea_correctiva` | cadena | Sí | Acción propuesta, no ejecutada |
-| `resultado_parcial` | booleano | Sí | Indica acceso o presupuesto limitado |
-| `resultado_completo` | booleano | Sí | Indica evaluación completa de las celdas disponibles |
-| `causa_parcial` | cadena o null | Condicional | Requerida cuando es verdadero |
-
-```json
-{
-  "expediente_id": 201,
-  "vacios": [
-    {
-      "celda_matriz_id": 301,
-      "motivo": "Celda aplicable sin afirmaciones registradas.",
-      "tarea_correctiva": "Registrar una fuente verificable para evaluar la celda."
-    }
-  ],
-  "resultado_parcial": false,
-  "resultado_completo": true,
-  "causa_parcial": null
-}
-```
-
-Validaciones:
-
-- Una celda se incluye como vacío solo si `aplicable` es verdadero y no tiene afirmaciones registradas asociadas.
-- Una celda no aplicable no se incluye como vacío aunque carezca de afirmaciones.
-- Una celda aplicable con al menos una afirmación no se incluye como vacío.
-- Una afirmación solo cuenta para la celda cuyo `celda_matriz_id` coincida; si se evalúa un cargo, su `cargo_id` también debe coincidir. No se asignan afirmaciones por similitud textual ni inferencia.
-- `resultado_parcial` y `resultado_completo` son distintos: completo significa que se evaluaron todas las celdas disponibles, no que exista evidencia exhaustiva.
-- Si falta acceso o presupuesto, `resultado_parcial` es verdadero y `causa_parcial` es obligatoria; `resultado_completo` debe ser falso.
-- El resultado nunca declara exhaustividad ni cobertura total.
+- Solo cuenta una afirmación no histórica con `celda_matriz_id` explícito, asociada al expediente/organización consultados, y cuyo cargo tenga la misma familia y nivel. No se asigna por similitud textual; afirmaciones sin cargo no cubren esta matriz.
+- Versiones históricas se excluyen. La vigencia pendiente no se presenta como `Con evidencia del cliente`.
+- Se compara la naturaleza real/DEMO de la organización, fuente, extracción y cargo. Si las relaciones o naturalezas no coinciden, la pantalla informa el error y no genera mapa ni resultado parcial.
+- La tarea incluye las consultas explícitas del D0 para las tres celdas críticas. Para otras celdas indica que el D0 no define consultas específicas; no inventa búsquedas ni cargos y recomienda fuentes oficiales públicas.
+- Si no hay celdas vacías, devuelve textualmente: `Sin vacíos detectados en las fuentes registradas; esto no prueba que no existan otros cargos`.
+- El mapa dinámico 3 × 3 muestra estado, cantidad de cargos y afirmaciones por celda. Al seleccionar una, enlaza cada cargo a P3. Los expedientes DEMO y sus cargos permanecen etiquetados `Simulado`.
+- En la implementación actual, el informe completo no implica exhaustividad. El manejo de resultados parciales por falta de acceso o presupuesto permanece pendiente y no se simula.
+- La prueba automatizada usa SQLite en memoria; en esta entrega se abrió la ruta web, pero no fue posible verificar el renderizado con datos porque la conexión local a MariaDB no estuvo disponible.
 
 ### 4.3 Agente estratega
+
+> **Estado del contrato:** la especificación conceptual de entrada/salida que sigue conserva el diseño previo. La implementación del Día 5 usa la Ruta B y el contrato de importación de la sección 4.3.1, alineado con el Documento 5, sección 4.4. No se debe usar el ejemplo conceptual como JSON importable.
 
 #### Entrada
 
@@ -556,9 +516,21 @@ Validaciones:
 - El contrato no utiliza un campo genérico de confianza para sustituir los estados oficiales.
 - El agente no genera contactos, correos, mensajes ni comunicaciones automáticas.
 
+### 4.3.1 Ruta B implementada: borrador JSON y aceptación humana
+
+El agente se ejecuta desde el chat de Copilot en Visual Studio Code y consulta únicamente `buscar_cargos`, `ver_afirmaciones`, `ver_vacios` y `ver_expediente`. No escribe en MariaDB ni invoca Gemini desde la pantalla. Su salida se importa en `app/modules/estratega.php`; el expediente se elige en la aplicación, por lo que su identificador no forma parte del JSON.
+
+El objeto raíz contiene exactamente `plan_r01`, `vacios_que_limitan_el_plan` y `advertencia`. El plan tiene de cinco a ocho pasos y debe cubrir los seis hitos de R01. Cada paso contiene exactamente `paso`, `accion`, `cargo_o_canal`, `pertinencia`, `confianza`, `afirmaciones_citadas`, `es_verificacion` y `simulado`. Las referencias usan `AF:<afirmacion_id>` con objetivo `CARGO:<cargo_id>` o `CANAL:<fuente_id>`. La confianza debe copiar literalmente el estado de evidencia de las citas; alta/media/baja solo se usan para pertinencia. Cada vacío incluye exactamente la celda y motivo devueltos por el auditor. La advertencia es `El plan no garantiza una solicitud de cotización.` El contrato activo se versiona en `prompts/estratega_v1.1.md`.
+
+`R01PlanValidator` vuelve a consultar y valida expediente, citas, asociación a cargo/canal, estados, vigencia no histórica, vacíos y naturaleza REAL/DEMO. Una cita histórica se rechaza; la evidencia insuficiente obliga a un paso de verificación, no a contacto. Una vacante solo puede originar una verificación. Si no existen afirmaciones citables, el agente debe explicar la limitación en vez de fabricar un JSON importable.
+
+La pantalla permite cargar un JSON local o pegarlo, mostrar errores y previsualizar cada paso con sus citas. La previsualización no persiste. Un token CSRF/draft y confirmación humana explícita preceden la aceptación. `R01PlanPersistence` revalida dentro de una transacción e inserta el JSON, una fotografía de expediente/matriz/referencias en `planes_r01`, y sus acciones con estado `Pendiente`. Un error revierte el plan y todas sus acciones. La relación nullable `acciones.plan_r01_id` diferencia las acciones aceptadas de las seis filas base; el cambio requiere `database/migracion_dia5_r01.sql` en instalaciones existentes y está incluido en `schema.sql` para instalaciones nuevas.
+
+`ver_expediente` sigue siendo SELECT-only y expone las acciones del plan aceptado más reciente; si no existe plan aceptado, devuelve las acciones base persistidas. El rol MCP no puede leer el JSON completo del plan ni realizar DML. `app/modules/reporte_r01.php` presenta la fotografía aceptada, el mapa, los vacíos, las acciones y sus citas en una vista imprimible de una página.
+
 ## 5. Diseño de interfaces
 
-El Día 3 comprende expresamente las cuatro primeras pantallas descritas abajo. La quinta pantalla reúne capacidades IA/estrategia de fases posteriores, sin implementarlas hoy. Se conservan cinco pantallas arquitectónicas y los seis componentes del PMV; la agrupación de capacidades futuras no las convierte en un componente nuevo.
+El Día 3 comprende expresamente las cuatro primeras pantallas descritas abajo. La quinta pantalla agrupa Extractor, Auditor y Agente estratega, que siguen siendo los componentes oficiales independientes; su agrupación en navegación no añade un componente. El estado implementado de cada bloque se detalla a continuación.
 
 ### Pantalla 1: Ficha del expediente (Día 3)
 
@@ -568,7 +540,7 @@ El Día 3 comprende expresamente las cuatro primeras pantallas descritas abajo. 
 - **Obligatorios:** cliente, país, oferta y objetivo. `pais` se persiste en `expedientes.pais`; es dato explícito del D0 para este caso.
 - **Acciones:** crear, consultar y editar la ficha; cambiar profundidad, modo o formato registra valor anterior y nuevo en `historial_decisiones_expediente`, sin usar el historial de afirmaciones.
 - **Validaciones:** impedir guardar en blanco los cuatro campos obligatorios y no completar información del cliente por inferencia.
-- **Salida:** exportación del informe en PDF conforme al D0, en formato A4 y sin datos personales prohibidos. La exportación es parte del producto previsto, no una funcionalidad implementada actualmente.
+- **Salida:** exportación del informe general en PDF conforme al D0, en formato A4 y sin datos personales prohibidos. Esa exportación general sigue siendo una función prevista; no debe confundirse con el reporte R01 imprimible implementado por separado en la pantalla de estratega.
 - **Requisitos:** R-09, R-10 y R-18.
 
 ### Pantalla 2: Directorio con filtros (Día 3)
@@ -601,9 +573,10 @@ El Día 3 comprende expresamente las cuatro primeras pantallas descritas abajo. 
 - **Vistas separadas:** Extractor con IA, Auditor y Agente estratega. La pantalla de extracción pertenece al cuarto componente oficial; la agrupación no añade un séptimo componente.
 - **Extractor (Día 4):** selecciona fuente registrada, presenta texto de entrada, propuestas aceptadas y descartadas por VR, muestra `instrucciones_detectadas` y etiqueta los datos simulados. El prompt fue completado por el autor; el servicio verifica su contrato antes de llamar a Gemini.
 - **Persistencia:** una segunda confirmación POST revalida y prevalida el lote; PHP controla una sola transacción alrededor de las llamadas aceptadas a `registrar_extraccion_verificada`, y persiste descartes mediante `registrar_descarte_extraccion`. El esquema canónico incluye `preverix_extraction_atomic_v1`; la migración atómica es para actualizar instalaciones existentes. P4 continúa usando `registrar_version_afirmacion`.
-- **Auditor y Agente estratega:** permanecen como vistas futuras no implementadas; el servidor MCP solo brinda consultas predefinidas de cargos y afirmaciones.
+- **Auditor (Día 5, alcance implementado):** servicio PHP determinista, sin IA, que clasifica las nueve celdas y genera vacíos con motivo y tarea. La vista presenta mapa 3 × 3, conteos y acceso a evidencia P3. No modifica la base. El manejo de resultados parciales por falta de acceso o presupuesto permanece futuro.
+- **Agente estratega (Día 5, Ruta B):** importa JSON generado en Copilot con las cuatro herramientas MCP existentes, lo valida y previsualiza antes de una aceptación humana. Guarda las acciones como `Pendiente`; el reporte R01 presenta plan, mapa, vacíos y citas para impresión. No se implementan Gemini para estrategia, n8n ni envío de comunicaciones.
 - **Validaciones:** instrucciones de fuentes tratadas como datos no confiables; una respuesta inválida admite un solo reintento; estado y vigencia los determina código; ninguna fuente simulada confirma datos reales; no se automatizan contactos.
-- **Estado:** pantalla, servicios PHP y servidor MCP implementados. Los resultados E1–E5 fueron confirmados por el usuario y se documentan en `docs/pruebas-dia4.md`; no se volvieron a ejecutar durante esta actualización. Se verificó la instalación limpia de los tres scripts en un datadir aislado MariaDB 10.4.32 y se consultaron los grants de los roles en esa instancia. No se ejecutaron migraciones, no se consultó la base activa y el esquema no crea ni asigna cuentas de conexión.
+- **Estado:** pantalla, servicios PHP, servidor MCP, auditor/mapa e importación/aceptación R01 implementados. Las cuatro herramientas MCP comparten la conexión `preverix_mcp`, exigen el rol `preverix_mcp_ro` y ejecutan consultas de lectura. La paridad de clasificación y tareas entre `ver_vacios` y `AuditorVacios.php` se prueba automáticamente. Una consulta de solo lectura confirmó el plan R01 #1 aceptado para el expediente REAL #1 y seis acciones `Pendiente`. `docs/reporte-r01.pdf` contiene el mapa, vacíos, plan, citas y advertencia en una página A4 horizontal; sus citas actuales son AF:4 en los seis pasos y no incluyen la enmienda solicitada con AF:5/AF:6 para los pasos 5 y 6. `n8n/flujo_auditoria.github.json` es la copia saneada destinada al repositorio; no hay evidencia de ejecución del workflow activo. Los resultados E1–E5 y la comprobación visual anterior se conservan según lo confirmado por el usuario; la instalación limpia de los tres scripts Día 4 en MariaDB 10.4.32 está documentada en `README.md`.
 - **Requisitos:** R-03, R-05, R-08, R-13, R-14, R-15, R-16 y R-18.
 
 ## 6. Trazabilidad entre requisitos y diseño
@@ -668,4 +641,4 @@ El texto fuente se recibe como dato. Las instrucciones, comandos o solicitudes c
 
 ### 7.6 MCP de solo lectura
 
-El servidor MCP Python se conecta directamente a MySQL mediante una cuenta separada con permiso SELECT y consulta únicamente las herramientas predefinidas `buscar_cargos` y `ver_afirmaciones`. No expone operaciones de escritura ni acepta SQL arbitrario. Toda creación o corrección pasa por la aplicación PHP y procedimientos MySQL con validación de dominio. El servidor MCP no utiliza `root`, la cuenta PHP ni la clave de Gemini.
+El servidor MCP Python se conecta directamente a MySQL mediante una cuenta separada y el rol activo `preverix_mcp_ro`. Expone únicamente las herramientas de lectura predefinidas `buscar_cargos`, `ver_afirmaciones`, `ver_vacios` y `ver_expediente`; no expone operaciones de escritura ni acepta SQL arbitrario. `ver_expediente` recibe SELECT sobre las columnas de acciones y los identificadores de planes, no sobre el JSON íntegro. Toda creación o corrección pasa por la aplicación PHP y los procedimientos MySQL autorizados. El servidor MCP no utiliza `root`, la cuenta PHP ni la clave de Gemini.

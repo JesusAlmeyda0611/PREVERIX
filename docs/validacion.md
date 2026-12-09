@@ -119,7 +119,7 @@ CONTEXTO DEL PROYECTO:
 
 Nombre: PREVERIX.
 Modalidad: Individual.
-Autor: Almeyda Chico Jesús.
+Autor: Almeyda Chico Jesús Jean Piere.
 Universidad: Universidad Nacional de Cañete.
 Curso: Inteligencia Artificial.
 Docente: Dra. Amanda Durán Carhuamaca.
@@ -569,7 +569,7 @@ OBJETIVO:
 
 Elaborar un plan de implementación completo, ordenado y verificable para el PMV PREVERIX.
 
-El proyecto es individual y pertenece a Almeyda Chico Jesús.
+El proyecto es individual y pertenece a Almeyda Chico Jesús Jean Piere.
 
 Organiza las tareas en fases, considerando:
 
@@ -656,7 +656,7 @@ docs/adr/ADR-001-validacion-fuentes.md
 docs/adr/ADR-002-historial-versiones.md
 
 AUTOR:
-Almeyda Chico Jesús.
+Almeyda Chico Jesús Jean Piere.
 
 PROYECTO:
 PREVERIX - Proyecto individual.
